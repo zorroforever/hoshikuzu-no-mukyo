@@ -25,6 +25,11 @@ func send(_msg: Dictionary) -> void:
 	pass
 
 
+## いま interrupt / cancel を送れるか。
+func can_send() -> bool:
+	return is_alive()
+
+
 ## 毎フレーム AgentBridge から呼ばれる。ここで出力を読み、シグナルを出す。
 func poll(_delta: float) -> void:
 	pass

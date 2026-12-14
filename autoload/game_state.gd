@@ -2,18 +2,24 @@ extends Node
 ## プレイヤーの永続状態とセーブ／ロード。
 ##
 ## セーブ形式（user://save.json）:
-##   { "schema_version": 1, "player_name": "", "level": 1, "exp": 0, "gold": 0, "flags": {} }
+##   { "schema_version": 2, "player_name": "", "level": 1, "exp": 0, "gold": 0, "flags": {},
+##     "rewarded_tasks": [] }
+## rewarded_tasks は報酬を付与済みのタスク id（新しいものが後ろ。上限 MAX_REWARDED_TASKS）。
+## Hub の result が再接続や再起動をまたいで再送されても、報酬を二重に付与しないために使う。
 ## exp は「現在のレベル内での経験値」。必要量は exp_required() だけで決まる。
-## 将来スキーマを変えるときは SCHEMA_VERSION を上げ、_migrate() に変換を足す。
+## 将来スキーマを変えるときは SCHEMA_VERSION を上げ、_migrate_step() に「N → N+1」の変換を足す
+## （古いセーブは版を1つずつ順に変換して現行にする）。
 
 signal level_up(new_level: int)
 signal stats_changed
 signal name_changed(new_name: String)
 
-const SCHEMA_VERSION := 1
+const SCHEMA_VERSION := 2
 const DEFAULT_SAVE_PATH := "user://save.json"
 const NAME_MAX_LENGTH := 12
 const MAX_LEVEL := 99
+## 付与済みタスク id を覚えておく件数の上限（古いものから捨てる）。
+const MAX_REWARDED_TASKS := 200
 
 var save_path: String = DEFAULT_SAVE_PATH
 var player_name: String = ""
@@ -21,6 +27,7 @@ var level: int = 1
 var exp: int = 0
 var gold: int = 0
 var flags: Dictionary = {}
+var rewarded_tasks: Array[String] = []
 
 
 func _ready() -> void:
@@ -113,6 +120,20 @@ func set_flag(flag: String, value: Variant = true) -> void:
 	EventBus.flag_changed.emit(flag, value)
 
 
+## このタスクの報酬は付与済みか。
+func has_rewarded(task_id: String) -> bool:
+	return task_id in rewarded_tasks
+
+
+## 報酬を付与したタスクとして記録する（上限を超えたら古いものから捨てる）。
+func mark_rewarded(task_id: String) -> void:
+	if task_id == "" or task_id in rewarded_tasks:
+		return
+	rewarded_tasks.append(task_id)
+	while rewarded_tasks.size() > MAX_REWARDED_TASKS:
+		rewarded_tasks.pop_front()
+
+
 func get_flag(flag: String, default: Variant = false) -> Variant:
 	return flags.get(flag, default)
 
@@ -127,6 +148,7 @@ func to_dict() -> Dictionary:
 		"exp": exp,
 		"gold": gold,
 		"flags": flags.duplicate(true),
+		"rewarded_tasks": rewarded_tasks.duplicate(),
 	}
 
 
@@ -138,16 +160,40 @@ func from_dict(d: Dictionary) -> void:
 	gold = maxi(int(d.get("gold", 0)), 0)
 	var f: Variant = d.get("flags", {})
 	flags = (f as Dictionary).duplicate(true) if f is Dictionary else {}
+	rewarded_tasks = []
+	var rt: Variant = d.get("rewarded_tasks", [])
+	if rt is Array:
+		for id in rt:
+			mark_rewarded(str(id))
 	stats_changed.emit()
 	name_changed.emit(player_name)
 
 
-## 古いスキーマのセーブを現在の形に変換する。
+## 古いスキーマのセーブを現在の形に変換する（版を1つずつ順に上げる）。
 func _migrate(d: Dictionary) -> Dictionary:
 	var v := int(d.get("schema_version", 0))
 	if v > SCHEMA_VERSION:
 		push_warning("[GameState] 新しいバージョンのセーブです (v%d)。読める範囲で読み込みます。" % v)
-	# v0 → v1: schema_version が無いだけで中身は同じ。
+		return d
+	d = d.duplicate(true)
+	while v < SCHEMA_VERSION:
+		d = _migrate_step(v, d)
+		v += 1
+		d["schema_version"] = v
+	return d
+
+
+## 版 from_version のセーブを from_version + 1 の形にする。
+func _migrate_step(from_version: int, d: Dictionary) -> Dictionary:
+	match from_version:
+		0:
+			pass  # v0 → v1: schema_version が無いだけで中身は同じ。
+		1:
+			# v1 → v2: 付与済みタスク id のリストを足す。
+			if not d.has("rewarded_tasks"):
+				d["rewarded_tasks"] = []
+		_:
+			push_warning("[GameState] 未知の版からの移行です: %d" % from_version)
 	return d
 
 
@@ -190,6 +236,7 @@ func reset_state() -> void:
 	exp = 0
 	gold = 0
 	flags = {}
+	rewarded_tasks = []
 	stats_changed.emit()
 	name_changed.emit(player_name)
 

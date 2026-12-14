@@ -1,0 +1,22 @@
+[project]
+name = "hoshikuzu-hub"
+version = "0.2.0"
+description = "星屑夢境 Agent Hub: ゲームの横で動き、AI CLI を承認付き・git worktree 隔離で動かすローカルサイドカー"
+readme = "README-hub.md"
+requires-python = ">=3.11"
+dependencies = ["websockets>=14"]
+
+[project.scripts]
+hoshikuzu-hub = "hoshikuzu_hub.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+# uv 組み込みのビルドバックエンド（追加のダウンロード不要）
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"

@@ -15,6 +15,7 @@ var _level: Label
 var _exp_bar: ProgressBar
 var _exp_text: Label
 var _gold: Label
+var _hub: Label
 var _tasks_box: VBoxContainer
 var _tasks_panel: PanelContainer
 var _prompt: Label
@@ -69,6 +70,10 @@ func _build_status() -> void:
 	h2.add_child(_exp_text)
 	_gold = UIStyle.label("", 18, Color(0.75, 0.55, 0.05), true)
 	h2.add_child(_gold)
+	_hub = UIStyle.label("", 15)
+	v.add_child(_hub)
+	HubClient.state_changed.connect(func(_s: int) -> void: _refresh_hub())
+	_refresh_hub()
 
 
 func _build_tasks() -> void:
@@ -162,6 +167,21 @@ func _refresh_stats() -> void:
 	_exp_bar.value = GameState.exp
 	_exp_text.text = "EXP %d / %d" % [GameState.exp, need]
 	_gold.text = "%d G" % GameState.gold
+
+
+func _refresh_hub() -> void:
+	_hub.text = HubClient.status_text()
+	var c := Color(0.5, 0.5, 0.55)
+	match HubClient.state:
+		HubClient.State.CONNECTED: c = Color(0.1, 0.55, 0.3)
+		HubClient.State.AUTH_FAILED: c = Color(0.85, 0.2, 0.25)
+		HubClient.State.CONNECTING, HubClient.State.AUTHENTICATING: c = Color(0.75, 0.55, 0.05)
+	_hub.add_theme_color_override("font_color", c)
+
+
+## HUD に出ている Hub の状態（テスト用）。
+func get_hub_text() -> String:
+	return _hub.text
 
 
 func _refresh_tasks() -> void:

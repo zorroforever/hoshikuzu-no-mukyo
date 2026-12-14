@@ -1,0 +1,89 @@
+# 星屑夢境 Agent Hub の設定例。
+# データディレクトリ（Windows: %APPDATA%\hoshikuzu\hub、それ以外: $XDG_DATA_HOME/hoshikuzu/hub
+# または ~/.local/share/hoshikuzu/hub）に hub.toml という名前でコピーして使う。
+# --data-dir か環境変数 HOSHIKUZU_HUB_DIR でデータディレクトリを変えられる。
+# 書かなかった項目は既定値になる（下の値が既定値）。パスはすべてプレースホルダ。
+
+# 待ち受けるアドレスとポート。127.0.0.1 以外にすると同じネットワークの他の機器から接続できてしまう。
+host = "127.0.0.1"
+port = 8765
+
+# 実際の AI CLI を動かす前に、ゲームからの承認（approve の allow）を待つか。
+# false にすると承認なしで CLI を起動する（おすすめしない）。mock は常に承認なし。
+require_approval = true
+
+# 接続してからこの秒数以内に hello が無ければ切断する。
+hello_timeout_sec = 5
+
+# ハンドシェイクに Origin ヘッダがある接続（＝ブラウザの Web ページ）は既定ですべて拒否する。
+# Godot の WebSocketPeer は Origin を送らないので空のままでよい。どうしても許すものだけ書く。
+allowed_origins = []
+
+# タスクごとの git worktree を作る場所。空ならデータディレクトリの worktrees。
+# Windows はパスが長くなりやすいので、短い場所（例 "C:/hzw"）にしておくと安全。
+worktree_root = ""
+
+# 受け入れコマンドの既定のタイムアウト（秒）。クエストごとに acceptance_timeout_sec で上書きできる。
+acceptance_timeout_sec = 600
+
+# 割り込みを送ったのに CLI が次のターンを始めないとき、何秒待って入力を閉じるか。
+interrupt_idle_close_sec = 30
+
+# ---------------------------------------------------------------- エージェント
+# [agents.<id>] でエージェントを定義する。adapter は "mock" または "claude-code"。
+# 既定で mock と claude が定義済み。ここに書いた項目だけ上書きされる。
+
+[agents.mock]
+adapter = "mock"
+name = "モック（Hub 内）"
+step_seconds = 3.5          # 1ステップの秒数（クエストの params.step_seconds が優先）
+# require_approval = false  # true にすると mock でも承認を求める（動作確認用）
+
+[agents.claude]
+adapter = "claude-code"
+name = "Claude Code"
+# コマンド。PATH から探す（Windows は .exe / .cmd / .ps1 も可）。配列で引数ごと書いてもよい。
+command = "claude"
+# 権限モード（acceptEdits = 作業ディレクトリ内の編集は自動で許可）。
+# 承認が要る操作は --permission-prompts none で自動的に拒否される（非対話で止まらない）。
+permission_mode = "acceptEdits"
+# 許可するツール。既定は「worktree 内の編集は可、無制限のシェルは不可」。
+allowed_tools = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)"]
+disallowed_tools = []
+max_turns = 30
+# モデル。空なら claude の既定。独自のゲートウェイ（ANTHROPIC_BASE_URL）を使っている場合は、
+# そのゲートウェイが受け付ける名前を書く（例 "sonnet"、"<ゲートウェイの接頭辞>/claude-..."）。
+model = ""
+# そのほかの引数。既定はセッションを保存しない・ユーザーの MCP サーバーを読まない。
+extra_args = ["--no-session-persistence", "--strict-mcp-config"]
+# 1タスクの上限（秒）。超えたらプロセスツリーごと止めて失敗にする。
+timeout_sec = 1800
+
+# ---------------------------------------------------------------- クエスト
+# Hub 側で定義するクエスト。welcome でゲームに送られる（project と prompt は送らない。承認リクエストには載る）。
+# 実際の CLI を使うクエストは、ここで定義したものしか動かせない（ゲームから任意のパスやプロンプトは渡せない）。
+# Hub に無い quest_id は mock でだけ動く（params の steps / step_seconds / title を使う）。
+
+[[quests]]
+id = "fix_readme_typo"
+title = "README の誤字を直す"
+description = "README.md の誤字を見つけて直してもらう。"
+agent = "claude"
+worker_npc = "sora"                  # ゲームで作業する NPC
+rewards = { exp = 150, gold = 60 }
+project = "C:/path/to/your/project"  # 対象リポジトリ（メインのチェックアウトには触れない）
+base = "main"                        # worktree を切る元（ブランチ・タグ・コミット）
+prompt = "README.md の誤字脱字を直してください。内容は変えないでください。"
+# 受け入れコマンド：CLI が正常に終わり、かつこれが worktree の中で exit 0 のときだけ success。
+# 文字列ならシェル（Windows は cmd.exe、それ以外は /bin/sh）、配列ならそのまま実行。
+acceptance = ["git", "diff", "--quiet", "--exit-code", "--", "src"]
+acceptance_timeout_sec = 120
+
+[[quests]]
+id = "mock_demo"
+title = "モックの練習"
+description = "Hub 内のモックで動く（承認なし）。"
+agent = "mock"
+worker_npc = "kohaku"
+rewards = { exp = 20, gold = 5 }
+params = { step_seconds = 2.0, steps = [ { name = "読む", say = "読んでるよ" }, { name = "書く", say = "書いてるよ" } ] }

@@ -6,6 +6,7 @@ extends CanvasLayer
 @onready var name_input: Control = $NameInput
 @onready var quest_board: Control = $QuestBoard
 @onready var chat_input: Control = $ChatInput
+@onready var approval: Control = $ApprovalDialog
 
 
 func _ready() -> void:

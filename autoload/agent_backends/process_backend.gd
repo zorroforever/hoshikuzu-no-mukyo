@@ -33,7 +33,9 @@ func start(p_task_id: String, agent_cfg: Dictionary, params: Dictionary, options
 	var args := PackedStringArray()
 	for a in agent_cfg.get("args", []):
 		args.append(_resolve_arg(str(a)))
-	args.append_array(["--task-id", task_id, "--agent", agent_id, "--params", JSON.stringify(params)])
+	# params の JSON は base64 で渡す（Windows では引数中の " が失われ、JSON が壊れるため）
+	var params_b64 := Marshalls.utf8_to_base64(JSON.stringify(params))
+	args.append_array(["--task-id", task_id, "--agent", agent_id, "--params-b64", params_b64])
 	if options.get("fast", false):
 		args.append("--fast")
 	var step_seconds := float(options.get("step_seconds", -1.0))

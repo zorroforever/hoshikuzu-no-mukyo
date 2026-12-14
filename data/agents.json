@@ -12,5 +12,12 @@
     "backend": "mock",
     "command": "",
     "args": []
+  },
+  {
+    "id": "hub",
+    "name": "Agent Hub（本物の依頼）",
+    "backend": "hub",
+    "command": "",
+    "args": []
   }
 ]

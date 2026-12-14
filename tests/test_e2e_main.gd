@@ -124,9 +124,16 @@ func test_full_flow_to_quest_complete() -> void:
 	check(ui.chat_input.is_open(), "チャット入力が開く")
 	check_eq(sora.state_name(), "TALK", "チャット中は TALK")
 	var said := "広場の噴水の灯りもお願い"
+	# 返答の直後に次のステップの say が来ると吹き出しは上書きされる。吹き出しではなく、届いた say で確かめる
+	var heard: Array[String] = []
+	QuestManager.quest_said.connect(func(_q: String, t: String) -> void: heard.append(t))
 	check(ui.chat_input.submit(said), "発言を送れる")
-	await wait_until(func() -> bool: return said in sora.get_bubble_text(), 8.0, "返答が吹き出しに出る（発言を引用）")
-	check("『" in sora.get_bubble_text(), "返答が今のステップに触れる: %s" % sora.get_bubble_text())
+	await wait_until(func() -> bool: return heard.any(func(t: String) -> bool: return said in t), 8.0, "返答が届く（発言を引用）")
+	var reply := ""
+	for t in heard:
+		if said in t:
+			reply = t
+	check("『" in reply, "返答が今のステップに触れる: %s" % reply)
 	check_eq(sora.state_name(), "WORK", "チャット後は WORK に戻る")
 
 	# --- 9. 完了 → 報酬・レベルアップ・NPC は IDLE へ・オートセーブ

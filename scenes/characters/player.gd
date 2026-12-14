@@ -194,7 +194,7 @@ func find_chat_target() -> Node:
 	var best: Node = null
 	var best_d := INF
 	for n in get_tree().get_nodes_in_group("worker_npc"):
-		if not n.is_inside_tree() or not n.is_working():
+		if not n.is_inside_tree() or not n.is_working() or n.is_waiting_start():
 			continue
 		var d := (n as Node3D).global_position.distance_to(global_position)
 		if d <= CHAT_RADIUS and d < best_d:

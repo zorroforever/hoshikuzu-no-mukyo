@@ -56,6 +56,10 @@ func wait_until(cond: Callable, timeout_sec: float, msg: String) -> bool:
 static func pid_alive(pid: int) -> bool:
 	if pid <= 0:
 		return false
+	if OS.get_name() == "Windows":
+		var out := []
+		OS.execute("tasklist", ["/FI", "PID eq %d" % pid, "/NH", "/FO", "CSV"], out, true)
+		return "\"%d\"" % pid in "".join(out)
 	if DirAccess.dir_exists_absolute("/proc/%d" % pid):
 		# ゾンビは終了扱い
 		var status := FileAccess.get_file_as_string("/proc/%d/status" % pid)

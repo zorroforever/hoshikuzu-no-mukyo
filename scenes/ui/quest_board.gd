@@ -8,6 +8,7 @@ const UIStyle := preload("res://scenes/ui/ui_style.gd")
 
 var _open := false
 var _list: VBoxContainer
+var _hub_line: Label
 var _rows: Dictionary = {}   # quest_id -> {status: Label, button: Button, bar: ProgressBar}
 
 
@@ -32,6 +33,8 @@ func _ready() -> void:
 	var close_btn := UIStyle.button("閉じる (Esc)")
 	close_btn.pressed.connect(close_board)
 	head.add_child(close_btn)
+	_hub_line = UIStyle.label(HubClient.status_text(), 15, Color(0.4, 0.4, 0.5))
+	v.add_child(_hub_line)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0, 430)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -44,6 +47,14 @@ func _ready() -> void:
 	QuestManager.quest_started.connect(func(_q: String, _t: String) -> void: _refresh())
 	QuestManager.quest_progress.connect(func(_q: String, _p: float, _s: String) -> void: _refresh())
 	QuestManager.quest_finished.connect(func(_q: String, _s: String, _m: String, _r: Dictionary) -> void: _refresh())
+	QuestManager.quests_changed.connect(func() -> void:
+		if _open:
+			_build_rows()
+			_refresh())
+	HubClient.state_changed.connect(func(_s: int) -> void:
+		_refresh()
+		if _hub_line != null:
+			_hub_line.text = HubClient.status_text())
 
 
 func open() -> void:
@@ -98,12 +109,19 @@ func _build_rows() -> void:
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(info)
+		var is_hub := str(q.get("source", "")) == "hub"
+		if is_hub:
+			var badge := UIStyle.label("【本物の依頼】", 15, Color(0.75, 0.2, 0.3), true)
+			info.add_child(badge)
 		info.add_child(UIStyle.label(str(q.get("title", "")), 22, Color(0.25, 0.18, 0.12), true))
 		var desc := UIStyle.label(str(q.get("description", "")), 17)
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info.add_child(desc)
 		var rw: Dictionary = q.get("rewards", {})
 		var worker := str(QuestManager.WORKER_NAMES.get(str(q.get("worker_npc", "")), q.get("worker_npc", "")))
+		if is_hub:
+			var target := str(q.get("project_name", ""))
+			info.add_child(UIStyle.label("担当エージェント：%s　対象プロジェクト：%s" % [q.get("agent_name", q.get("hub_agent", "")), target if target != "" else "（なし）"], 16, Color(0.75, 0.2, 0.3)))
 		info.add_child(UIStyle.label("報酬：EXP %d ／ %d G　　担当：%s" % [int(rw.get("exp", 0)), int(rw.get("gold", 0)), worker], 17, Color(0.6, 0.4, 0.1)))
 		var status := UIStyle.label("", 16, Color(0.3, 0.45, 0.7))
 		info.add_child(status)

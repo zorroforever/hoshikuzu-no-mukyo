@@ -8,6 +8,7 @@ const TEST_FILES := [
 	"res://tests/test_quest_flow.gd",
 	"res://tests/test_physics_walk.gd",
 	"res://tests/test_e2e_main.gd",
+	"res://tests/test_hub.gd",
 ]
 const TEST_SAVE := "user://test_save.json"
 const TEST_TIMEOUT_SEC := 90.0
@@ -42,6 +43,7 @@ func _run() -> void:
 			only = a.substr(7)
 	GameState.save_path = TEST_SAVE
 	GameState.new_game()
+	HubClient.stop()   # 既存のテストは Hub なしで動かす。Hub のテスト（test_hub.gd）が自分でつなぐ
 	SceneRouter.fade_time = 0.05
 	for path in TEST_FILES:
 		var script: GDScript = load(path)
@@ -84,6 +86,8 @@ func _reset_world() -> void:
 	AgentBridge.step_seconds_override = -1.0
 	AgentBridge.backend_override = ""
 	EventBus.clear_modals()
+	HubClient.suppress_ack = false
+	QuestManager.clear_hub_quests()
 	for a in ["move_forward", "move_back", "move_left", "move_right"]:
 		Input.action_release(a)
 	GameState.save_path = TEST_SAVE
@@ -92,6 +96,7 @@ func _reset_world() -> void:
 
 func _finish() -> void:
 	set_process(false)
+	HubClient.stop()
 	_current = ""
 	_reset_world()
 	GameState.delete_save()

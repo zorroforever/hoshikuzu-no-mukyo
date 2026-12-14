@@ -7,11 +7,12 @@ stdin : 1行1JSON（interrupt / cancel）
 標準ライブラリのみ使用。実際の AI CLI は呼ばない。
 
 使い方:
-  python3 tools/mock_agent.py --task-id t1 [--agent mock] [--params JSON] [--fast]
+  python3 tools/mock_agent.py --task-id t1 [--agent mock] [--params JSON | --params-b64 BASE64] [--fast]
                               [--step-seconds S] [--fail] [--exit-without-result]
                               [--emit-garbage]
 """
 import argparse
+import base64
 import json
 import queue
 import sys
@@ -43,9 +44,16 @@ class Agent:
         self.exit_without_result = args.exit_without_result
         self.emit_garbage = args.emit_garbage
         params = {}
-        if args.params:
+        raw_params = args.params
+        if args.params_b64:
             try:
-                params = json.loads(args.params)
+                raw_params = base64.b64decode(args.params_b64).decode("utf-8")
+            except (ValueError, UnicodeDecodeError):
+                log("--params-b64 を読めないので無視します")
+                raw_params = ""
+        if raw_params:
+            try:
+                params = json.loads(raw_params)
                 if not isinstance(params, dict):
                     params = {}
             except ValueError:
@@ -187,6 +195,7 @@ def main(argv=None):
     p.add_argument("--task-id", default="local-task")
     p.add_argument("--agent", default="mock_agent")
     p.add_argument("--params", default="")
+    p.add_argument("--params-b64", default="", help="--params の JSON を UTF-8 の base64 にしたもの（Windows で引用符が失われるのを避ける）")
     p.add_argument("--fast", action="store_true", help="テスト用に短時間で終える")
     p.add_argument("--step-seconds", type=float, default=None)
     p.add_argument("--fail", action="store_true", help="failure の result を返す")

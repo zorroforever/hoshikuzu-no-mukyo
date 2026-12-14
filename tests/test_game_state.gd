@@ -107,3 +107,46 @@ func test_name_validation() -> void:
 	check_eq(GameState.player_name, "", "名前は変わらない")
 	check(GameState.set_player_name(" ミナ "), "正しい名前は設定できる")
 	check_eq(GameState.player_name, "ミナ", "前後の空白を削って設定")
+
+
+func test_rewarded_tasks_roundtrip_and_cap() -> void:
+	GameState.mark_rewarded("t-a")
+	GameState.mark_rewarded("t-a")
+	check_eq(GameState.rewarded_tasks, ["t-a"] as Array[String], "同じ id は1回だけ記録")
+	for i in GameState.MAX_REWARDED_TASKS + 20:
+		GameState.mark_rewarded("t-%d" % i)
+	check_eq(GameState.rewarded_tasks.size(), GameState.MAX_REWARDED_TASKS, "件数に上限がある")
+	check(not GameState.has_rewarded("t-a"), "古いものから捨てられる")
+	check(GameState.has_rewarded("t-%d" % (GameState.MAX_REWARDED_TASKS + 19)), "新しいものは残る")
+	check(GameState.save_game(), "セーブできる")
+	var last := GameState.rewarded_tasks[-1]
+	GameState.reset_state()
+	check(GameState.load_game(), "ロードできる")
+	check(GameState.has_rewarded(last), "付与済み id がセーブをまたいで残る")
+	check_eq(GameState.rewarded_tasks.size(), GameState.MAX_REWARDED_TASKS, "ロード後も件数は同じ")
+
+
+func test_migration_chain_v0_v1_to_v2() -> void:
+	# v1 のセーブ（rewarded_tasks なし）
+	var f := FileAccess.open(GameState.save_path, FileAccess.WRITE)
+	f.store_string('{"schema_version": 1, "player_name": "ミナ", "level": 4, "exp": 7, "gold": 9, "flags": {"tutorial_done": true}}')
+	f.close()
+	check(GameState.load_game(), "v1 のセーブを読める")
+	check_eq(GameState.level, 4, "レベルが残る")
+	check_eq(GameState.rewarded_tasks.size(), 0, "rewarded_tasks は空で始まる")
+	GameState.mark_rewarded("x-1")
+	GameState.save_game()
+	check_eq(int(read_save(GameState.save_path).get("schema_version", -1)), 2, "保存すると v2")
+	# v0（schema_version なし）→ v2
+	f = FileAccess.open(GameState.save_path, FileAccess.WRITE)
+	f.store_string('{"player_name": "むかし", "level": 2, "exp": 1, "gold": 3}')
+	f.close()
+	check(GameState.load_game(), "v0 のセーブを読める")
+	check_eq(GameState.player_name, "むかし", "v0 の名前")
+	check_eq(GameState.rewarded_tasks.size(), 0, "v0 でも rewarded_tasks は空")
+	# 壊れた値は無視される
+	f = FileAccess.open(GameState.save_path, FileAccess.WRITE)
+	f.store_string('{"schema_version": 2, "rewarded_tasks": "壊れている", "level": 1}')
+	f.close()
+	check(GameState.load_game(), "壊れた rewarded_tasks でも読める")
+	check_eq(GameState.rewarded_tasks.size(), 0, "壊れた値は空として扱う")

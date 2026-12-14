@@ -5,8 +5,10 @@
 # 1. mock_agent.py の構文とプロトコル出力
 # 2. ヘッドレスでインポート
 # 3. 全スクリプト・シーンの読み込み（パースエラー検出）
-# 4. ヘッドレステスト（tests/run_tests.tscn）
-# 5. main.tscn を数百フレーム動かすスモークテスト
+# 4. Hub（hub/、mock アダプタ）の pytest
+# 5. ヘッドレステスト（tests/run_tests.tscn）。Hub を一時的に起動して結合テストも走らせる
+# 6. main.tscn を数百フレーム動かすスモークテスト
+# Hub の部分には uv が要る（無ければ HOSHIKUZU_SKIP_HUB=1 で省略できる）。
 #
 # Godot はスクリプトエラーがあっても exit 0 で終わることがあるので、
 # 各ステップの出力を grep してエラーが1つでもあれば失敗にする。
@@ -82,9 +84,33 @@ run_step import 600 "$GODOT" --headless --path "$ROOT" --import || true
 # 3. 全スクリプトの読み込み
 run_step load_all 300 "$GODOT" --headless --path "$ROOT" res://tests/load_all_scripts.tscn || true
 
-# 4. ヘッドレステスト
-if run_step tests 900 "$GODOT" --headless --path "$ROOT" res://tests/run_tests.tscn -- --save=user://check_test_save.json; then
-	if ! grep -q "ALL TESTS PASSED" "$LOG_DIR/tests.log"; then
+# uv を探す
+UV="${UV:-}"
+if [ -z "$UV" ]; then
+	if command -v uv >/dev/null 2>&1; then UV="$(command -v uv)"; elif [ -x "$HOME/.local/bin/uv" ]; then UV="$HOME/.local/bin/uv"; fi
+fi
+
+if [ "${HOSHIKUZU_SKIP_HUB:-}" = "1" ]; then
+	echo "== hub        skipped (HOSHIKUZU_SKIP_HUB=1)"
+	# 4. 5. Hub なしでヘッドレステスト（Hub の結合テストは SKIP になる）
+	TEST_CMD=("$GODOT" --headless --path "$ROOT" res://tests/run_tests.tscn -- --save=user://check_test_save.json)
+elif [ -z "$UV" ]; then
+	echo "== hub        FAIL: uv が見つかりません（https://docs.astral.sh/uv/ 。Hub 抜きなら HOSHIKUZU_SKIP_HUB=1）"
+	fail=1
+	TEST_CMD=()
+else
+	# 4. Hub の pytest
+	run_step hub_pytest 600 bash -c 'cd "$0/hub" && "$1" run pytest -q' "$ROOT" "$UV" || true
+	# 5. 一時的な Hub を起動して、そのあいだヘッドレステストを走らせる
+	TEST_CMD=("$UV" run --project "$ROOT/hub" python "$ROOT/hub/tools/run_with_hub.py" -- \
+		"$GODOT" --headless --path "$ROOT" res://tests/run_tests.tscn -- --save=user://check_test_save.json)
+fi
+
+if [ ${#TEST_CMD[@]} -gt 0 ] && run_step tests 900 "${TEST_CMD[@]}"; then
+	if grep -q "SKIP:" "$LOG_DIR/tests.log" && [ "${HOSHIKUZU_SKIP_HUB:-}" != "1" ]; then
+		echo "   tests: Hub のテストが SKIP されました（Hub が起動していません）"
+		fail=1
+	elif ! grep -q "ALL TESTS PASSED" "$LOG_DIR/tests.log"; then
 		echo "   tests: 'ALL TESTS PASSED' が出力されていません"
 		fail=1
 	else
@@ -93,7 +119,7 @@ if run_step tests 900 "$GODOT" --headless --path "$ROOT" res://tests/run_tests.t
 	fi
 fi
 
-# 5. main.tscn のスモーク（600 フレーム）
+# 6. main.tscn のスモーク（600 フレーム）
 run_step smoke 300 "$GODOT" --headless --path "$ROOT" --quit-after 600 res://scenes/main.tscn -- --new-game --save=user://check_smoke_save.json || true
 
 echo

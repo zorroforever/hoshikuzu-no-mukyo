@@ -50,6 +50,9 @@ var _bubble: Label3D
 var _status: Label3D
 var _bubble_clear_at := -1.0
 var _progress_text := ""
+## Hub のクエストで、まだ作業が始まっていない（確認待ち・依頼送信中）。作業机へは行かず待つ。
+var _waiting_start := false
+var _waiting_text := ""
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 
 
@@ -83,6 +86,8 @@ func _ready() -> void:
 	QuestManager.quest_progress.connect(_on_quest_progress)
 	QuestManager.quest_said.connect(_on_quest_said)
 	QuestManager.quest_finished.connect(_on_quest_finished)
+	QuestManager.quest_awaiting_approval.connect(_on_quest_awaiting_approval)
+	QuestManager.quest_running.connect(_on_quest_running)
 
 
 ## 町が配置するときに呼ぶ。
@@ -104,6 +109,14 @@ func sync_with_quests() -> void:
 		global_position = work_position
 		_face_point(work_look_at, true)
 		var t := QuestManager.get_progress(qid)
+		if QuestManager.is_hub_quest(qid) and str(t.get("status", "")) in ["starting", "awaiting_approval"]:
+			# まだ承認されていない／始まっていない：作業机へは行かず、確認待ちの様子で待つ
+			global_position = home_position
+			_waiting_start = true
+			_waiting_text = "黒猫の確認待ち…" if str(t.get("status", "")) == "awaiting_approval" else "依頼を送っています…"
+			show_bubble(_waiting_text, 0.0)
+			_update_status()
+			return
 		_progress_text = "▶ %s %d%%" % [t.get("step", ""), int(t.get("pct", 0))]
 		if str(t.get("last_say", "")) != "":
 			show_bubble(str(t.last_say), 0.0)
@@ -129,6 +142,11 @@ func state_name() -> String:
 
 func is_working() -> bool:
 	return quest_id != "" and QuestManager.is_active(quest_id)
+
+
+## Hub の承認待ち・依頼送信中で、作業はまだ始まっていない。
+func is_waiting_start() -> bool:
+	return _waiting_start and is_working()
 
 
 func _enter_state(s: int) -> void:
@@ -274,7 +292,9 @@ func get_status_text() -> String:
 func _update_status() -> void:
 	if _status == null:
 		return
-	if is_working():
+	if is_working() and _waiting_start:
+		_status.text = "%s（%s）" % [display_name, "確認待ち" if "確認" in _waiting_text else "依頼中"]
+	elif is_working():
 		_status.text = "%s（作業中）%s" % [display_name, ("\n" + _progress_text) if _progress_text != "" else ""]
 	else:
 		_status.text = display_name
@@ -338,6 +358,30 @@ func _on_quest_started(qid: String, _task_id: String) -> void:
 		return
 	quest_id = qid
 	_progress_text = "▶ 準備中 0%"
+	if QuestManager.is_hub_quest(qid):
+		# 本物の依頼：黒猫の確認（と Hub の開始）を待ってから作業机へ行く
+		_waiting_start = true
+		_waiting_text = "依頼を送っています…"
+		show_bubble(_waiting_text, 0.0)
+		_update_status()
+		return
+	show_bubble("「%s」だね、まかせて！" % QuestManager.get_quest(qid).get("title", ""), 0.0)
+	walk_to(work_position, State.WORK)
+	_update_status()
+
+
+func _on_quest_awaiting_approval(qid: String) -> void:
+	if qid != quest_id or not _waiting_start:
+		return
+	_waiting_text = "黒猫の確認待ち…"
+	show_bubble(_waiting_text, 0.0)
+	_update_status()
+
+
+func _on_quest_running(qid: String) -> void:
+	if qid != quest_id or not _waiting_start:
+		return
+	_waiting_start = false
 	show_bubble("「%s」だね、まかせて！" % QuestManager.get_quest(qid).get("title", ""), 0.0)
 	walk_to(work_position, State.WORK)
 	_update_status()
@@ -361,6 +405,7 @@ func _on_quest_finished(qid: String, status: String, summary: String, _rewards: 
 		return
 	quest_id = ""
 	_progress_text = ""
+	_waiting_start = false
 	_chatting = false
 	match status:
 		"success":

@@ -15,6 +15,7 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 EventBus="*res://autoload/event_bus.gd"
 GameState="*res://autoload/game_state.gd"
 SceneRouter="*res://autoload/scene_router.gd"
+HubClient="*res://autoload/hub_client.gd"
 AgentBridge="*res://autoload/agent_bridge.gd"
 QuestManager="*res://autoload/quest_manager.gd"
 

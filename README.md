@@ -147,7 +147,7 @@ GODOT=/path/to/godot bash tools/check.sh
 2. ヘッドレスでのインポート
 3. 全 `.gd` / `.tscn` の読み込み（`--import` は参照されていないスクリプトのパースエラーを報告しないため）
 4. ヘッドレステスト：レベルアップ、セーブ／ロード、名前のバリデーション、外部プロセスでのタスク実行・割り込み・キャンセル・異常終了、入力を模擬して階段を降りる物理テスト、`main.tscn` から最初の起動でクエスト完了まで進める通しテスト
-5. `main.tscn` を 600 フレーム動かすスモークテスト
+6. `main.tscn` を 600 フレーム動かすスモークテスト
 
 Godot はスクリプトエラーがあっても exit 0 で終わることがあるため、`check.sh` は各ステップの出力も検査する。テストを1つだけ動かすには：
 
@@ -176,3 +176,110 @@ godot --headless --path . res://tests/run_tests.tscn -- --only=test_e2e
 - コードのライセンスは未定。
 - フォント：[M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c) — SIL Open Font License 1.1（[`assets/fonts/OFL.txt`](assets/fonts/OFL.txt)）。
 - 登場を予定しているヒロイン NPC の名前（Claude / Gemini / GPT）は、それぞれの権利者の商標です。本プロジェクトは各社と関係のない非公式の個人プロジェクトです。
+
+## Agent Hub（フェーズ2）
+
+`hub/` は、ゲームの横で動くローカルの **Agent Hub**（Python のサイドカー）。ゲームと WebSocket（プロトコル v2、
+[docs/agent-protocol.md](docs/agent-protocol.md)）で話し、実際の AI CLI（まず claude-code）を
+**承認を得てから・タスクごとの git worktree の中で**動かす。`hub/.gdignore` があるので Godot は読まない。
+
+### 起動
+
+必要なもの：Python 3.11 以上と [uv](https://docs.astral.sh/uv/)。依存は `websockets` だけ。
+
+````tabs
+### Windows（PowerShell）
+```powershell
+cd hub
+uv run hoshikuzu-hub                      # データは %APPDATA%\hoshikuzu\hub
+uv run hoshikuzu-hub --data-dir D:\hzhub  # 場所を変える（環境変数 HOSHIKUZU_HUB_DIR でも可）
+```
+### Linux / macOS
+```bash
+cd hub
+uv run hoshikuzu-hub                      # データは $XDG_DATA_HOME/hoshikuzu/hub（無ければ ~/.local/share/hoshikuzu/hub）
+uv run hoshikuzu-hub --data-dir /tmp/hzhub --port 8765
+```
+````
+
+止めるときは Ctrl+C（Windows は Ctrl+Break も可）。実行中の CLI はプロセスツリーごと止まり、そのタスクは失敗になる。
+
+### 設定
+
+データディレクトリの中身：`hub.toml`（設定）、`token`（接続トークン）、`hub.sqlite3`（タスク）、
+`logs/hub.log`・`logs/<task_id>.jsonl`（CLI の生出力）、`worktrees/`（`worktree_root` で変更可）。
+全項目の説明とサンプルのクエストは [`hub/hub.example.toml`](hub/hub.example.toml)。コピーして `hub.toml` にする。
+
+- 独自のゲートウェイ（`~/.claude/settings.json` の `ANTHROPIC_BASE_URL`）を使っている場合、claude の既定のモデル名が
+  通らないことがある。`[agents.claude] model` にゲートウェイが受け付ける名前を書く。
+- 実際の CLI を使うクエストは `hub.toml` に書いたものだけ（対象リポジトリ `project`、`base`、`prompt`、`acceptance`）。
+
+### セキュリティ
+
+- 既定で `127.0.0.1` だけで待ち受ける。
+- `Origin` ヘッダのある接続（ブラウザの Web ページ）はハンドシェイクで拒否する（Godot の WebSocketPeer は Origin を送らない）。
+- 接続後5秒以内に、`token` ファイルの値を入れた `hello` が無ければ切断する。トークンは初回起動時に作られ、
+  POSIX は 0600、Windows は icacls で本人だけが読めるようにする。ログには出さない。
+- Hub は merge・push・ブランチ削除をせず、対象プロジェクトのメインのチェックアウトに触れない。
+
+### 承認の流れ
+
+1. ゲームが `submit` を送る。
+2. Hub が `approval_request` を返す。中身はエージェント、対象リポジトリ、base、作るブランチ `hoshikuzu/<task_id>`、worktree の場所、プロンプト、権限モード、許可するツール、受け入れコマンド。
+3. ゲーム（プレイヤー）が `approve` を送る。
+   - `allow`：ここで初めて worktree を作って CLI を起動する。
+   - `deny`：「却下されました」で失敗として終わる。
+4. CLI が正常に終わり、受け入れコマンドも exit 0 なら success。summary にブランチ名と `git diff --stat` が入る。
+5. ゲームが報酬を付与して `ack` を送る。それまでは、再接続のたびに `snapshot` で結果が届く。
+
+### 試す・テスト
+
+```bash
+cd hub
+uv run pytest -q                                    # Hub のテスト（偽の CLI で動く。実際の claude は使わない）
+python tools/make_try_env.py "<一時ディレクトリ>"     # 使い捨てリポジトリと一時設定を作る
+uv run hoshikuzu-hub --data-dir "<一時ディレクトリ>/data"
+uv run python tools/try_client.py --data-dir "<一時ディレクトリ>/data" --port 18765 --quest try_hello --approve allow
+```
+
+### ゲームから本物の依頼を受ける（Windows）
+
+Hub が無くてもゲームはそのまま遊べる（組み込みのモックのクエスト）。Hub につなぐと、Hub 側で定義した依頼が
+掲示板に【本物の依頼】として混ざる。ゲームを遊ぶ PC（Windows）での手順：
+
+1. **Hub の設定を作る。** `hub\hub.example.toml` を `%APPDATA%\hoshikuzu\hub\hub.toml` にコピーして編集する
+   （フォルダが無ければ作る）。自分のリポジトリの `project`、`base`、`prompt`、`acceptance` を書いたクエストを足す。
+   動作確認だけなら、最初から入っている `mock_demo`（Hub 内のモック、承認なし）でよい。
+   `claude` が独自のゲートウェイ経由なら、`[agents.claude] model` に通るモデル名を書く。
+2. **Hub を起動する**（PowerShell。ゲームを遊ぶあいだ開いたままにする）。
+
+   ```powershell
+   cd hub
+   uv run hoshikuzu-hub
+   ```
+
+   初回に `%APPDATA%\hoshikuzu\hub\token` ができる。`ws://127.0.0.1:8765` で待ち受ける。
+3. **ゲームを起動する。** 左上の HUD に「Hub：接続中」と出る。「未接続」なら Hub が動いていない、
+   「認証失敗」なら token が違う（下の設定を参照）。
+4. **掲示板を開く。** 町の公共掲示板を調べると、Hub のクエストに【本物の依頼】の印と、担当エージェント・対象プロジェクトの行が付く。
+   Hub に未接続のあいだは、理由つきで受注できない表示になる。
+5. **受注する。** 黒猫の「黒猫からの確認」が出る。エージェント・プロジェクト・ブランチと worktree・プロンプト・
+   権限モード・許可するツール・受け入れコマンドを確かめて **許可する** か **却下する**。
+   許可するまで何も起動しない（担当の NPC も「確認待ち…」で待つ）。
+6. **作業を見る。** 許可すると担当の NPC が作業机へ行き、吹き出しに最新の発話と進捗が出る。T で話しかけると割り込める
+   （claude には次のターンとして渡る）。
+7. **結果。** CLI が正常に終わり、受け入れコマンドも通れば成功で、報酬が入る。成果は対象リポジトリの
+   `hoshikuzu/<task_id>` ブランチの worktree に残る（Hub は merge も push もしない。確認してから自分で取り込む）。
+
+- **Hub を落としてもゲームを閉じても作業は続く。** つなぎ直すと状態が戻り（正は Hub）、終わっていた依頼の報酬が入る。
+  報酬は依頼（task_id）ごとに1回だけ。付与した task_id はセーブ（`schema_version` 2、`rewarded_tasks`）に残る。
+- **アドレスと token の場所を変える**：起動引数 `-- --hub-url=ws://127.0.0.1:9000 --hub-token-file=D:/hzhub/token`、
+  または `user://hub.cfg`（Godot の `ユーザーデータ` フォルダ。Windows は `%APPDATA%\Godot\app_userdata\星屑夢境\hub.cfg`）：
+
+  ```ini
+  [hub]
+  url="ws://127.0.0.1:8765"
+  token_file="C:/Users/あなた/AppData/Roaming/hoshikuzu/hub/token"
+  ```
+- Hub を使わないときは `-- --no-hub`。切れたときは 1 秒から最大 15 秒の間隔で再接続する（ゲームは止まらない）。
+- セキュリティ：Hub への接続は `127.0.0.1` だけ。token はログにもトーストにも出さない。

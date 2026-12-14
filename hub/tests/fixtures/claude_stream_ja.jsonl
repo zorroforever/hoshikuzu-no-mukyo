@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","cwd":"<WORKTREE>","session_id":"00000000-0000-0000-0000-000000000000","tools":["Read","Edit","Write","Glob","Grep"],"model":"claude-sonnet","permissionMode":"acceptEdits"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"hello.txt を作成して「こんにちは、星屑夢境」と書きます。少々お待ちください。これは六十文字を超える長めの説明文になるように書いています。"}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_01","name":"Write","input":{"file_path":"<WORKTREE>/hello.txt","content":"こんにちは、星屑夢境\n"}}]}}
+{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_01","type":"tool_result","content":"File created successfully"}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"作成しました。"}]}}
+{"type":"result","subtype":"success","is_error":false,"result":"hello.txt を作成しました。","num_turns":3,"session_id":"00000000-0000-0000-0000-000000000000","total_cost_usd":0.01}
