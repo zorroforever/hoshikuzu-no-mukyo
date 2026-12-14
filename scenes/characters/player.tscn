@@ -1,0 +1,31 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/characters/player.gd" id="1_player"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.26
+height = 1.1
+
+[node name="Player" type="CharacterBody3D" groups=["player"]]
+collision_layer = 2
+collision_mask = 21
+floor_snap_length = 0.4
+floor_max_angle = 0.872665
+script = ExtResource("1_player")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="CameraRig" type="Node3D" parent="."]
+top_level = true
+
+[node name="SpringArm" type="SpringArm3D" parent="CameraRig"]
+spring_length = 5.5
+margin = 0.2
+
+[node name="Camera" type="Camera3D" parent="CameraRig/SpringArm"]
+current = true
+fov = 60.0

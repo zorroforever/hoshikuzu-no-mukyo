@@ -1,0 +1,16 @@
+[
+  {
+    "id": "mock_process",
+    "name": "モックエージェント（外部プロセス）",
+    "backend": "process",
+    "command": "python3",
+    "args": ["-u", "res://tools/mock_agent.py"]
+  },
+  {
+    "id": "mock_inline",
+    "name": "モックエージェント（エンジン内）",
+    "backend": "mock",
+    "command": "",
+    "args": []
+  }
+]

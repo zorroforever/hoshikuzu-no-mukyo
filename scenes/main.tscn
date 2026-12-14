@@ -1,0 +1,58 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/characters/player.tscn" id="2_player"]
+[ext_resource type="Script" path="res://scenes/ui/ui_root.gd" id="3_uiroot"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="4_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/dialogue_box.tscn" id="5_dialogue"]
+[ext_resource type="PackedScene" path="res://scenes/ui/name_input.tscn" id="6_name"]
+[ext_resource type="PackedScene" path="res://scenes/ui/quest_board.tscn" id="7_board"]
+[ext_resource type="PackedScene" path="res://scenes/ui/chat_input.tscn" id="8_chat"]
+
+[sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
+sky_top_color = Color(0.38, 0.6, 0.95, 1)
+sky_horizon_color = Color(0.85, 0.9, 1, 1)
+ground_horizon_color = Color(0.85, 0.9, 1, 1)
+ground_bottom_color = Color(0.45, 0.55, 0.45, 1)
+
+[sub_resource type="Sky" id="Sky_main"]
+sky_material = SubResource("Sky_mat")
+
+[sub_resource type="Environment" id="Env_main"]
+background_mode = 2
+sky = SubResource("Sky_main")
+ambient_light_source = 3
+ambient_light_energy = 0.9
+tonemap_mode = 2
+ssao_enabled = true
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_main")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 10, 0)
+light_energy = 1.1
+shadow_enabled = true
+directional_shadow_max_distance = 60.0
+
+[node name="World" type="Node3D" parent="."]
+
+[node name="AreaContainer" type="Node3D" parent="World"]
+
+[node name="Player" parent="World" instance=ExtResource("2_player")]
+
+[node name="UI" type="CanvasLayer" parent="."]
+script = ExtResource("3_uiroot")
+
+[node name="HUD" parent="UI" instance=ExtResource("4_hud")]
+
+[node name="DialogueBox" parent="UI" instance=ExtResource("5_dialogue")]
+
+[node name="NameInput" parent="UI" instance=ExtResource("6_name")]
+
+[node name="QuestBoard" parent="UI" instance=ExtResource("7_board")]
+
+[node name="ChatInput" parent="UI" instance=ExtResource("8_chat")]
