@@ -19,7 +19,7 @@ import logging
 from typing import Any
 
 from ..procutil import kill_and_wait, resolve_command, start_process, child_env
-from .base import Adapter, Outcome, short
+from .base import Outcome, RunAdapter, short
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ def tool_step(name: str, inp: Any, cwd: str | None = None) -> str:
     return short(f"{name}: {target}" if target else name, 48)
 
 
-class ClaudeCodeAdapter(Adapter):
+class ClaudeCodeAdapter(RunAdapter):
     requires_approval = True
     acks_interrupts = True
 
@@ -231,3 +231,4 @@ class ClaudeCodeAdapter(Adapter):
         self._cancel_idle()
         if self.proc is not None:
             await kill_and_wait(self.proc)
+        await super().cancel()
