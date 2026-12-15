@@ -282,12 +282,13 @@ export class Commission {
     if (!allow) return { ok: true, allowed: false };
     const scroll = this.state.getScroll(p.scrollId);
     const prompt = String(scroll?.prompt ?? "");
-    if (scroll) this.state.removeScroll(scroll.id);
     const qid = this.quests.bindCommission(taskId, p.heroine);
     if (qid === "") {
+      // 確認のあいだに委託が破棄された：作業を取り消し、巻物は残す
       this.hub.sendJson({ type: "cancel", task_id: taskId });
       return { ok: false, reason: "委託の枠がありませんでした。" };
     }
+    if (scroll) this.state.removeScroll(scroll.id);
     const q = this.quests.getInstance(qid)!;
     q.prompt = left(prompt, PROMPT_MAX_LENGTH);
     q.project = p.project;
