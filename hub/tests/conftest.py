@@ -18,6 +18,7 @@ from hoshikuzu_hub.server import Hub
 
 HERE = Path(__file__).parent
 FAKE_CLAUDE = HERE / "fake_claude.py"
+FAKE_ACP = HERE / "fake_acp.py"
 #: 成功の流れ（ツール使用・日本語の発話）。実際の形式（PC の 2.1.346 で確認）に合わせて手で作ったもの
 FIXTURE = HERE / "fixtures" / "claude_stream_ja.jsonl"
 #: PC の claude 2.1.346 で実際に記録した出力（パスなどは伏せた）。モデルが使えず API エラーになった回
@@ -127,11 +128,11 @@ class Client:
 
 
 @asynccontextmanager
-async def client(hub: Hub, token: str | None = None, hello: bool = True):
+async def client(hub: Hub, token: str | None = None, hello: bool = True, protocol: int = 2):
     async with connect(f"ws://127.0.0.1:{hub.port}") as ws:
         c = Client(ws)
         if hello:
-            await c.send({"type": "hello", "protocol": 2, "token": token or hub.token, "client": "pytest"})
+            await c.send({"type": "hello", "protocol": protocol, "token": token or hub.token, "client": "pytest"})
             c.welcome = await c.next("welcome")
             c.snapshot = await c.next("snapshot")
         yield c
@@ -154,3 +155,28 @@ async def wait_for(cond: Callable[[], bool], timeout: float = 10.0) -> None:
         if loop.time() > end:
             raise AssertionError("条件が成り立ちませんでした")
         await asyncio.sleep(0.05)
+
+
+def fake_acp_agent(**extra: Any) -> dict[str, Any]:
+    """偽 ACP エージェント（環境変数は env に渡す）。"""
+    a = {"adapter": "acp", "name": "偽 ACP", "command": [sys.executable, str(FAKE_ACP)], "start_timeout_sec": 20,
+         "env": {}, "capabilities": {"permission_requests": True, "clarify": True, "resume": False, "usage": True}}
+    env = extra.pop("env", {})
+    a["env"] = dict(a["env"], **env)
+    a.update(extra)
+    return a
+
+
+def v3_config(repo: Path, agents: dict[str, Any] | None = None, heroine_agent: str = "mock", **raw: Any) -> dict[str, Any]:
+    """v3 の設定：プロジェクト p1 を許可し、ヒロイン claude を heroine_agent に割り当てる。"""
+    cfg: dict[str, Any] = {"agents": agents or {}, "projects": {"p1": {"path": str(repo), "name": "テスト畑"}},
+                           "heroines": {"claude": {"agent": heroine_agent}, "codex": {"agent": "mock"}}}
+    cfg.update(raw)
+    return cfg
+
+
+def submit_msg(task_id: str = "t-1", prompt: str = "畑を耕して", **extra: Any) -> dict[str, Any]:
+    m = {"type": "submit", "task_id": task_id, "quest_id": "q-" + task_id, "agent": "claude", "project": "p1",
+         "prompt": prompt}
+    m.update(extra)
+    return m

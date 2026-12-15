@@ -29,6 +29,15 @@ acceptance_timeout_sec = 600
 # 割り込みを送ったのに CLI が次のターンを始めないとき、何秒待って入力を閉じるか。
 interrupt_idle_close_sec = 30
 
+# --- プロトコル v3（巻物の委託）---
+# 質問（承認・権限の確認・確認の質問）に答えがないとき、何秒でタスクごと中止するか。
+question_timeout_sec = 86400
+# レビュー待ちのあいだ、エージェントのプロセスを何秒生かしておくか。差し戻しは生きていれば同じセッションで続き、
+# 閉じていれば session/load で再開する（できなければ、前回の要約を渡した新しいセッション）。
+idle_close_sec = 1800
+# 巻物（prompt）の最大文字数。これを超えた委託は受け付けない。
+max_prompt_chars = 4000
+
 # ---------------------------------------------------------------- エージェント
 # [agents.<id>] でエージェントを定義する。adapter は "mock" または "claude-code"。
 # 既定で mock と claude が定義済み。ここに書いた項目だけ上書きされる。
@@ -58,6 +67,37 @@ model = ""
 extra_args = ["--no-session-persistence", "--strict-mcp-config"]
 # 1タスクの上限（秒）。超えたらプロセスツリーごと止めて失敗にする。
 timeout_sec = 1800
+
+# --- ACP（Agent Client Protocol）で動くエージェントの例：pi ---
+# pi-acp（https://github.com/svkozak/pi-acp）が pi を ACP のエージェントとして包む。Node 22 以上と、PATH 上の pi が要る。
+# Windows の npm の .cmd / .ps1 も command に書ける（Hub が解決する）。認証は pi 側で済ませておく
+# （未認証だと session/new が「認証が必要です」で失敗し、そのタスクは失敗になる）。
+[agents.pi]
+adapter = "acp"
+name = "pi（pi-acp）"
+command = ["npx", "-y", "pi-acp"]
+env = { PI_SKIP_VERSION_CHECK = "1" }   # 起動のたびの npm の版確認を省く
+start_timeout_sec = 180                 # 起動（initialize / session/new）を待つ秒数
+idle_timeout_sec = 1800                 # 何も動きがないままこの秒数たったら止める（権限の確認を待つ間は除く）
+# 能力の宣言。pi-acp が権限の確認（session/request_permission）を出すのは pi の拡張の確認ダイアログだけで、
+# ツール実行の前には出さない。消費トークンも報告しない（usage は known:false になる）。
+capabilities = { permission_requests = false, clarify = true, resume = true, usage = false }
+
+# ---------------------------------------------------------------- プロジェクト（v3）
+# 巻物を実行してよいプロジェクトの許可リスト。ゲームは id だけを送り、パスは Hub のここからだけ引く。
+# 許可リストに無い project や、git リポジトリでないパスの委託は断る。
+# worktree は hoshikuzu/<task_id> ブランチで作り、マージも push もしない。
+[projects.example]
+name = "サンプル"                      # ゲームに見せる名前（省略するとディレクトリ名）
+path = "C:/path/to/your/project"       # 対象リポジトリ
+base = "main"                          # worktree を切る元（既定 HEAD）
+acceptance = ["git", "diff", "--stat"] # 受け入れコマンド（省略可）。結果は result_ready に添えるだけで、失敗でもタスクは失敗にならない
+acceptance_timeout_sec = 120
+
+# ---------------------------------------------------------------- ヒロイン（v3）
+# どのヒロインにどのエージェントを任せるか。書かなければ claude / codex / gemini / pi はすべて mock。
+[heroines.pi]
+agent = "pi"
 
 # ---------------------------------------------------------------- クエスト
 # Hub 側で定義するクエスト。welcome でゲームに送られる（project と prompt は送らない。承認リクエストには載る）。
