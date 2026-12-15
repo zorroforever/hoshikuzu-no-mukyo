@@ -7,6 +7,8 @@ import { EventBus } from "./eventBus";
 import { GameState, type KeyValueStore } from "./gameState";
 import { HouseFlow } from "./house";
 import { InteractionQueue } from "./interactionQueue";
+import { Commission } from "./commission";
+import { HubClient, type HubClientOptions } from "./hubClient";
 import { Items } from "./items";
 import { NpcDirector } from "./npcDirector";
 import { QuestManager, type QuestWorld } from "./questManager";
@@ -23,6 +25,8 @@ export * from "./interactionQueue";
 export * from "./npcDirector";
 export * from "./questManager";
 export * from "./house";
+export * from "./hubClient";
+export * from "./commission";
 
 export interface CoreOptions {
   /** 既定は localStorage（無ければ保存しない）。 */
@@ -32,6 +36,8 @@ export interface CoreOptions {
   clock?: () => number;
   /** 乱数の種。指定すると結果が毎回同じになる。 */
   seed?: number;
+  /** Hub の接続先・token・ソケットの作り方。token は設定画面から setToken で渡す。 */
+  hub?: HubClientOptions;
 }
 
 export interface Core {
@@ -42,6 +48,8 @@ export interface Core {
   npc: NpcDirector;
   quests: QuestManager;
   house: HouseFlow;
+  hub: HubClient;
+  commission: Commission;
 }
 
 /** core 一式を組み立てる。起動後は state.load() か state.newGame() を呼ぶ。 */
@@ -66,5 +74,7 @@ export function createCore(opts: CoreOptions = {}): Core {
   };
   const quests = new QuestManager(state, world, { rng: mk(2), posRng: mk(3) });
   const house = new HouseFlow(state, items);
-  return { bus, state, items, graph, npc, quests, house };
+  const hub = new HubClient(opts.hub);
+  const commission = new Commission(hub, state, quests, npc, bus);
+  return { bus, state, items, graph, npc, quests, house, hub, commission };
 }

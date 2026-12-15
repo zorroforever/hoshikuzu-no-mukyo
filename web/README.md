@@ -38,3 +38,60 @@ core.state.load() || core.state.newGame();
 - `core.house`（`HouseFlow`）：目覚め・2 つの机・黒猫の名前登録・道具屋の初対面（すべてフラグ）。
 - `core.graph`（`AreaGraph`）：エリアの経路と所要秒数。
 - 通知は `core.bus`（`toast` / `log` / `flagChanged`）と各クラスの `events.on(名前, 関数)`（戻り値の関数で購読解除）。
+
+### Hub と開発の委託（`core.hub` / `core.commission`）
+
+Agent Hub（`hub/`、Python）とは WebSocket（プロトコル v3）で話す。`core.hub`（`HubClient`）が接続・認証・自動再接続（1 → 15 秒の指数バックオフ）を持ち、`core.commission`（`Commission`）が「巻物を渡す → 最初の確認 → 作業 → 質問 → 納品 → 承認／差し戻し → 報酬（task_id ごとに1回）→ ack」を持つ。画面は持たない。
+
+**token と接続先**：ブラウザは Hub の token ファイルを読めない。設定画面で **一度だけ貼り付ける**。`HubSettings.update(url, token, enabled)` が localStorage の `hoshikuzu.hub`（セーブとは別のキー）に保存し、`applyTo(core.hub)` で反映する。localStorage はオリジン（`http://127.0.0.1:5173` など）ごとに分かれ、他のサイトからは読めない。token は画面・ログ・toast に出さない（`HubClient` は読み出し口を持たず、`hasToken()` だけ）。
+
+**Origin**：Hub は Origin ヘッダのあるハンドシェイクを、`hub.toml` の `allowed_origins` に無ければ拒否する（HTTP 403、`hub/tests/test_auth.py`）。ブラウザは必ず Origin を送るので、Web 版を動かすオリジンを書く：
+
+```toml
+allowed_origins = ["http://127.0.0.1:5173", "http://localhost:5173"]
+```
+
+token が本当の関門で、Origin の許可は「このページから接続してよい」という追加の絞り込み。`localhost` 系だけを許可する。
+
+**テスト**：`npm test` は本物の Hub（mock アダプタ）を使う。`src/core/hubtest/globalSetup.ts` が `uv run python tools/run_with_hub.py` で一時 Hub を起動する（uv と git が要る。`$HOME/.local/bin` を PATH に足す）。`src/core/commission.test.ts` が mock_story の流れ（権限の確認 → 聞き返し → 納品 → 差し戻し → 再納品 → 承認）と、ack なしで再接続しても報酬は1回、再起動で質問が戻る、破棄で cancel、渡す途中で画面を閉じたら確認を拒否して巻物を残す、を確かめる。
+
+**renderer が使う API**
+
+```ts
+core.hub.configure(url, token); core.hub.start();       // stop() / reconnect()
+core.hub.state; core.hub.stateText(); core.hub.statusText();   // DISABLED / DISCONNECTED / CONNECTING / AUTHENTICATING / CONNECTED / AUTH_FAILED
+core.hub.projects; core.hub.heroines; core.hub.limits;   // welcome の内容
+
+core.commission.handoverReason(heroineId);                // "" なら渡せる。理由は画面にそのまま出せる日本語
+const r = await core.commission.submit(scrollId, heroineId, projectId, () => dialogIsOpen);
+// r.ok → r.taskId / r.question（最初の確認）。画面が閉じていたら自動で拒否して { ok:false, cancelled:true }
+await core.commission.decideStart(taskId, allow);         // 許可で巻物を消費し委託と結びつく。拒否は巻物を残す
+core.commission.answerReason(taskId, optionId, text); core.commission.answer(taskId, optionId, text);
+core.commission.receiveResult(taskId);                    // 納品を受け取り「完成した巻物」を持ち物へ
+core.commission.review(taskId, "approve" | "revise", text);
+core.commission.tasks / taskOf(heroineId) / stateText(taskId) / displayLog(questId) / requestHistory(taskId)
+core.commission.attachUi();                               // 会話の画面を持つなら。以後 events "conversation" を待つ
+```
+
+`events`：`changed`、`finished(taskId, status, summary)`、`logChanged(questId)`、`conversation(heroineId, taskId, "ask" | "deliver")`（`attachUi` 済みのとき。画面を出し、終わったら `core.npc.finishInteraction(heroineId)`）。`attachUi` していなければ、納品は自動で受け取って会話を終える。
+
+**画面の状態**（`CommissionTask.state` と `stateText`）
+
+| state | stateText | 画面 |
+|---|---|---|
+| running / verifying | 作業中 | 進捗（`step`） |
+| waiting_input（未回答） | 質問あり | `question`：選択肢・自由記述（`allow_text`）・あとで |
+| waiting_input（回答済み） | 作業中 | |
+| awaiting_review（未受取） | 納品待ち | ヒロインが納品に来る |
+| awaiting_review（受取済み／承認送信済み） | レビュー待ち | `ready`：要約・branch・diff_stat・acceptance・トークン（`tokensText`）。承認／差し戻し |
+
+「あとで」は答えずに閉じるだけ（質問は残り、再起動しても戻る）。
+
+**実機で pi を試す手順（ユーザー自身の PC、Web 版）**
+
+1. Hub を用意する：`hub/hub.example.toml` を `hub.toml` にコピーし、`[projects.<名前>]` に作業用リポジトリの `path` を書く。`[agents.pi]`（pi-acp）と `[heroines.pi]` は例のまま使える。`allowed_origins` に上の 2 つを書く。
+2. `uv run python -m hoshikuzu_hub --data-dir <データdir>` で Hub を起動する。初回に `<データdir>/token` ができる。
+3. `cd web && npm install && npm run dev` で `http://127.0.0.1:5173` を開く。
+4. 設定画面で接続先（既定 `ws://127.0.0.1:8765`）と token ファイルの中身を貼って有効にする。「Hub：接続中」になれば成功。
+5. 掲示板で委託を受け、依頼の巻物を書き、ヒロイン pi に渡して作業場を選び、最初の確認で許可する。
+6. 質問に答える／納品を受け取る → 承認（または差し戻し）。承認で報酬が入り、Hub のタスクは ack で片づく。
