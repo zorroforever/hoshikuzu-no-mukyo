@@ -153,6 +153,7 @@ stateDiagram-v2
   APPROVED --> [*]: ゲームが報酬を付与して ack
 ```
 
+- 状態の名前は小文字で保存・送信する（`waiting_input` `running` `verifying` `awaiting_review` `success` `failure` `cancelled`）。図の `APPROVED` は `success`、`FAILED` は `failure` として保存し、ゲームが `ack` するまで snapshot に残る（v2 の `result` の届け方と同じ）。
 - 受け入れコマンドは、プロジェクトの設定にあれば実行する。結果（成功か失敗か、出力の末尾）は `result_ready` に添えて、判断はプレイヤーに任せる。Hub が自動で直させることはしない。
 
 ### 3.3 CLI を止めて、再開する
@@ -174,25 +175,45 @@ stateDiagram-v2
    - 再開できない CLI では、新しいセッションに、元のプロンプト・前回の要約・差分の統計・修正の指示をまとめて渡す。
 
 - **ゲームが閉じていても**：質問はずっと答え待ちのまま残る（保存されている）。設定 `question_timeout_sec`（既定24時間）を過ぎたら cancel する。
-- **Hub を再起動したとき**：`RUNNING` と `WAITING_INPUT` のタスクは FAILED になる（エージェントのプロセスは Hub と一緒に終わるため）。`AWAITING_REVIEW` のタスクは残り、差し戻されたらセッションの再開で続ける。
+- **Hub を再起動したとき**：`RUNNING` / `VERIFYING` と、エージェントが動いたあとの `WAITING_INPUT`（権限の確認・確認の質問）のタスクは FAILED になる（エージェントのプロセスは Hub と一緒に終わるため）。
+  **まだ何も起動していない承認待ち**（最初の「始めていい？」）と `AWAITING_REVIEW` は残る。承認待ちは答えれば始まり、`AWAITING_REVIEW` は差し戻されたらセッションの再開（できなければ新しいセッション）で続ける。
+  （実装での補足：もとの記述は `WAITING_INPUT` をすべて FAILED としていたが、最初の承認はプロセスを持たないので残す。v2 の「再起動しても承認待ちのまま残る」を変えないため。）
 
 ### 3.4 Adapter の共通インターフェース
 
 ```text
-capabilities: permission_requests, clarify, resume, usage, mid_turn_input
-start(cwd, prompt, hint) / prompt(text) / answer(question_id, option_or_text) / cancel() / close()
-→ Queue に流すイベント：say, progress(step), question, usage, turn_end(final_text), error, exited
+capabilities: permission_requests, clarify, resume, usage, mid_turn_input, multi_turn
+start(prompt, resume?) / prompt(text) / answer(key, option_id, text) / interrupt(text) / cancel() / close()
+→ ctx.events（asyncio.Queue）に流すイベント：say, progress(step), question, usage, turn_end(final_text, ok), error, exited
 ```
+
+- `capabilities` は、アダプタの既定に、設定 `[agents.<id>.capabilities]` を重ねて決める。`welcome` の `agents[].capabilities` でゲームに見せる。
+- 1回の `run()` で終わる古い形のアダプタ（`claude-code`）は `RunAdapter` で包み、`turn_end` を1回出すだけにする。次のターンは新しいセッションで続ける。
 
 | アダプタ | このフェーズ | 中身 |
 |---|---|---|
-| `acp`（ACP クライアント） | 実装する。例として pi（pi-acp）を設定する | `initialize`、`session/new`（cwd は worktree）、`session/prompt`、`session/update` をイベントに変換、`session/request_permission` は質問に、`session/cancel`、対応していれば `session/load` |
-| `mock` | 実装する（テストと、pi 以外のヒロイン用） | 質問・権限の確認・差し戻し・usage をすべて模擬する |
-| `claude-code`（stream-json の直接起動） | 2-1 のものを残す。拡張はしない | — |
+| `acp`（ACP クライアント） | 実装した。例として pi（pi-acp）を `hub.example.toml` に設定した | `initialize`、`session/new`（cwd は worktree）、`session/prompt`、`session/update` をイベントに変換、`session/request_permission` は質問に（応答は保留）、`session/cancel`、対応していれば `session/load` |
+| `mock` | 実装した（テストと、pi 以外のヒロイン用） | 設定の `scenario`（ターンごとの steps・permission・clarify・usage・fail・hold）で、質問・権限の確認・差し戻し・usage・複数ターン・再開の失敗をすべて模擬する |
+| `claude-code`（stream-json の直接起動） | 2-1 のものを残した。拡張はしていない | — |
 
-- ACP のメソッド名と、pi-acp が対応している機能（権限の確認、`session/load`、usage を報告するか）は、**pi と pi-acp の公開されているドキュメントとソースから確かめる**。ユーザーの PC にある CLI は確認しない（ユーザーの指示）。
-- 確かめた結果は、この表に書き戻す。
+**確かめた結果**（pi-acp 0.0.36 のソース、`@agentclientprotocol/sdk` 0.26.0 の `schema.json`、サーバーでの `initialize` の往復による。ユーザーの PC の CLI は確認していない）
+
+| 項目 | 結果 |
+|---|---|
+| ACP のメソッド | `initialize`、`authenticate`、`session/new`、`session/load`、`session/prompt`、`session/cancel`（通知）、`session/update`（通知）、`session/request_permission`（エージェント → クライアントのリクエスト）。`session/resume`・`session/close` は任意の能力（`sessionCapabilities`）。`protocolVersion` は整数 1。 |
+| `session/request_permission` | `{sessionId, toolCall, options:[{optionId, name, kind: allow_once \| allow_always \| reject_once \| reject_always}]}`。応答は `{outcome:{outcome:"selected", optionId}}` か `{outcome:{outcome:"cancelled"}}`。 |
+| 停止の理由（`stopReason`） | `end_turn` `max_tokens` `max_turn_requests` `refusal` `cancelled` |
+| pi-acp の `initialize` | `protocolVersion:1`、`agentInfo{name:"pi-acp", version:"0.0.36"}`、`authMethods`（ターミナルでのログイン `pi-acp --terminal-login`）、`agentCapabilities{loadSession:true, mcpCapabilities{http:false, sse:false}, promptCapabilities{image:true, audio:false, embeddedContext:false}, sessionCapabilities{list, close, delete}}`。 |
+| pi-acp の権限の確認 | **ツール実行の前には出さない**（pi 自体が毎回の承認をしない）。`session/request_permission` を出すのは、pi の拡張が開く確認ダイアログ（`ctx.ui.confirm` は選択肢 `yes`/`no`、`ctx.ui.select` は `choice-N`）だけ。→ 設定で `permission_requests = false` にし、許可リストの範囲（worktree）で動かす。 |
+| pi-acp の `session/load` | 対応（`loadSession:true`）。ただし**過去の会話を `session/update`（`user_message_chunk` `agent_message_chunk` など）で再生してから応答する**ので、クライアントは再生中の更新を捨てる。 |
+| pi-acp の usage | `session/update` の `usage_update{used, size, cost?}`（文脈の使用量とUSDの費用）だけ。`session/prompt` の応答は `{stopReason}` のみで、トークン数の内訳はない。→ `usage = false`（`known:false`、画面では「不明」）。`usage_update` は消費トークンではないので数えない。 |
+| 標準の usage | ACP の `PromptResponse.usage`（`totalTokens` `inputTokens` `outputTokens` `cachedReadTokens` `cachedWriteTokens`）は **UNSTABLE** の項目。あれば足し込む（`usage_mode = "cumulative"` なら差分）。 |
+| ターン途中の入力 | pi-acp の `session/steering` は ACP の標準にない拡張。`mid_turn_input` は false のままにし、割り込みは次のターンとして送る。 |
+| 起動と認証 | Node 22 以上と、PATH 上の `pi`（v0.99 以上）が要る。環境変数 `PI_SKIP_VERSION_CHECK=1` で `session/new` のときの npm の版確認を省ける。認証（API キーか OAuth）が無いと `session/new` が JSON-RPC エラー -32000「Authentication required…」（`data.authMethods` つき）になる。→ Hub は「エージェントの認証が必要です」でタスクを失敗にする。 |
+| サーバーでの往復 | `node node_modules/pi-acp/dist/index.js` を起動して `initialize` が上の内容で返ること、認証なしの `session/new` が -32000 になることを確かめた（作業はしていない）。 |
+
 - 権限の確認や usage を持たないエージェントは、許可リストの範囲だけで動かす。usage が無い場合は、0（画面では「不明」）として扱う。
+- `fs/*`・`terminal/*` はクライアント側の能力を名乗らない（`initialize` で false）ので、エージェントが要求しても JSON-RPC エラー -32601 を返す。
 
 ### 3.5 対話ログ
 - Hub はタスクごとに次を時刻つきで記録する：プロンプト、NPC の発言（要約）、質問、答え、修正の指示、成果の要約、承認。
@@ -213,7 +234,10 @@ start(cwd, prompt, hint) / prompt(text) / answer(question_id, option_or_text) / 
 | Hub → ゲーム | `result` | 最終結果。`status, summary, usage`。approve・cancel・failure のときに出る。 |
 | Hub → ゲーム | `history_result` | `task_id, entries:[{ts, kind, actor, text}]` |
 
-- v2 の `approval_request` と `approve` は、`question{kind:"approval"}` と `answer` に統合する。
+- v2 の `approval_request` と `approve` は、`question{kind:"approval"}` と `answer` に統合する。**ただし `hello` の `protocol` が 2 のクライアントには v2 の形のまま見せる**（2-2 のゲーム側が v2 を話すため）。翻訳の表は `docs/agent-protocol.md`。
+- `submit` の `agent` は**ヒロインの id**（`claude` `codex` `gemini` `pi`）。Hub が `[heroines.<id>] agent` でエージェントに引く。
+- `welcome` には `projects:[{id,name}]` と `agents[].capabilities` のほかに、`heroines:[{id,agent}]` と `limits:{max_prompt_chars, question_timeout_sec}` を載せる（ゲームが長さの上限を知るため）。パスは載せない。
+- `usage` は `{total_tokens, known, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens}`。報酬の計算は `total_tokens` を使う。
 - `snapshot` の各タスクには、`pending_question`、`result_ready`（受け取り前の場合）、`usage` を加える。
 
 ## 5. 通しのシーケンス

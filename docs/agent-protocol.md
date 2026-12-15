@@ -96,7 +96,7 @@ v1 の stdio（`tools/mock_agent.py`）はそのまま有効。
 
 - WebSocket のテキストフレーム1つに JSON オブジェクト1つ。既定は `ws://127.0.0.1:8765`（127.0.0.1 だけで待ち受ける）。
 - 接続したら **5秒以内に `hello`** を送る。来なければ Hub は `error` を送って close code **4001** で切断する。
-- `hello` の `protocol` が 2 でない、または `token` が違うときは `error` を送って close code **4003** で切断する。
+- `hello` の `protocol` が 2 でも 3 でもない（v3 の Hub は両方受け付ける。→「プロトコル v3」）、または `token` が違うときは `error` を送って close code **4003** で切断する。
 - `token` は Hub の初回起動時にデータディレクトリの `token` ファイルに作られる（POSIX は 0600、Windows は icacls で本人だけ）。
   ゲームはこのファイルを読んで送る。Hub はトークンをログに出さない。
 - ハンドシェイクに **`Origin` ヘッダがあれば拒否**（HTTP 403）。ブラウザで開いた任意の Web ページからの接続を防ぐため。
@@ -241,3 +241,102 @@ claude は全体の手数を前もって知らせないため、あくまで目�
 
 - Hub のメッセージ振り分けは `Hub.register(type, handler)` で足せる（フェーズ3の NPC 人格対話など）。
 - CLI のアダプタは `hub/src/hoshikuzu_hub/adapters/` に `Adapter` を実装して `ADAPTERS` に登録する（codex / gemini / pi など）。
+
+# プロトコル v3（巻物の委託・質問・差し戻し）
+
+設計は `docs/design/agent-workflow.md` の §3・§4。v2 の接続・認証・`ack`・`cancel`・`interrupt` はそのまま使う。
+**`hello` の `protocol` は 2 と 3 のどちらも受け付ける**。接続ごとに記録し、v2 のクライアント（2-2 のゲーム側）には v2 の形で見せる（下の「v2 への翻訳」）。
+
+## 設定（`hub.toml`、例は `hub/hub.example.toml`）
+
+| キー | 意味 |
+|---|---|
+| `[projects.<id>]` | 巻物を実行してよいプロジェクトの許可リスト。`path`（必須）、`name`（既定はディレクトリ名）、`base`（既定 `HEAD`）、`acceptance`、`acceptance_timeout_sec`。**パスは Hub の設定からだけ引き、ゲームの submit からは受け取らない**。 |
+| `[heroines.<id>] agent` | ヒロインとエージェントの対応。書かなければ `claude` `codex` `gemini` `pi` はすべて `mock`。 |
+| `question_timeout_sec` | 質問に答えがないまま過ぎたらタスクごと cancel する秒数（既定 86400）。 |
+| `idle_close_sec` | レビュー待ちのあいだプロセスを生かしておく秒数（既定 1800）。 |
+| `max_prompt_chars` | 巻物の最大文字数（既定 4000）。 |
+| `[agents.<id>] capabilities` | そのエージェントの能力の宣言（`permission_requests` `clarify` `resume` `usage` `mid_turn_input` `multi_turn`）。 |
+
+## ゲーム → Hub（v3 で変わる・増えるもの）
+
+| type | フィールド | 意味 |
+|---|---|---|
+| `hello` | `protocol`（2 か 3） | v3 を選ぶと、下の v3 のメッセージが届く。 |
+| `submit` | `task_id`, `quest_id`, `agent`, `project`, `prompt`, `params?` | `agent` は**ヒロインの id**（`[heroines]` で担当エージェントに引かれる）。`project` は許可リストの id、`prompt` は巻物の本文。許可リストに無い project・git でないパス・長すぎる prompt・1人のヒロインへの2件目の委託は `error` で断る。`params` は mock だけが読む。 |
+| `answer` | `task_id`, `question_id`, `option_id?`, `text?` | `question` への答え。選択肢か、`allow_text` が true の質問では自由記述（あるいは両方）。古い `question_id`・選択肢にない `option_id` は `error`。 |
+| `review` | `task_id`, `decision`（`"approve"` \| `"revise"`）, `text?` | `result_ready` への判断。`revise` は `text`（修正の指示、4000文字まで）が要る。 |
+| `history` | `task_id` | 対話ログを求める。 |
+
+## Hub → ゲーム（v3）
+
+| type | フィールド | 意味 |
+|---|---|---|
+| `welcome` | v2 の中身に加え、`agents[].capabilities`、`projects: [{id, name}]`、`heroines: [{id, agent}]`、`limits: {max_prompt_chars, question_timeout_sec}` | パスは載せない。 |
+| `question` | `task_id`, `question_id`, `kind`（`approval` \| `permission` \| `clarify`）, `text`, `options: [{id, label, kind?}]`, `allow_text`, `detail` | 人の答えを待っている質問。`approval` は「始めていい？」（`detail` は v2 の `approval_request.detail` と同じ）、`permission` はエージェントの権限の確認、`clarify` は作業の途中の確認。答えが来るまで Hub は待つ。 |
+| `started` | `task_id`, `agent`, `round` | v3 のタスクには `round`（1 から）がつく。差し戻しのたびに `round` を増やして再び出る。 |
+| `result_ready` | `task_id`, `round`, `summary`, `branch`, `worktree`, `diff_stat`, `acceptance?: {ok, tail}`, `usage` | 成果ができた。判断（`review`）を待つ。`acceptance` は受け入れコマンドの結果で、**失敗でもタスクは失敗にならない**（プレイヤーが判断する）。 |
+| `result` | `task_id`, `status`, `summary`, `usage` | 最終結果。`review approve`・`cancel`・失敗のときに出る。`approve` は `success`。 |
+| `history_result` | `task_id`, `entries: [{ts, kind, actor, text}]` | 対話ログ。`kind` は `prompt` `say` `question` `answer` `revision` `result` `review` `system`。`ts` は UNIX 秒。 |
+
+- `usage` は `{total_tokens, known, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens}`。
+  タスクの全ターン・全ラウンドの合計。エージェントが何も報告しなければ `known: false`（画面では「不明」）。
+  `total_tokens` は、エージェントが合計だけを報告したとき、内訳に載らない分も含む。
+- `snapshot` のタスクは、v2 の項目に加えて `heroine`, `round`, `project`, `usage` を持つ。`status` は
+  `waiting_input` / `running` / `verifying` / `awaiting_review` / `success` / `failure` / `cancelled`。
+  `waiting_input` のタスクには `pending_question`（`question` と同じ項目と `task_id`）、`awaiting_review` のタスクには
+  まだ判断されていない `result_ready`（`type` を除く同じ項目）が入る。切断・再接続しても質問と成果は失われない。
+- `success` は、プレイヤーが `review approve` してから `ack` されるまでの間も `success` のまま
+  （承認＝完了。報酬は `result` か `snapshot` で `success` を受けたゲームが付与して `ack` する）。
+
+## 状態と流れ
+
+- 状態：`waiting_input` → `running` → `verifying` → `awaiting_review` → `success`（approve）。途中の `failure` / `cancelled`。
+  すべての状態変化を SQLite に書く。質問は Future で待つ（ポーリングしない）。
+- 最初の質問は `approval`。許可（`option_id:"allow"`）が来るまで、worktree もプロセスも作らない。却下は failure「却下されました。」。
+- 作業は `hoshikuzu/<task_id>` ブランチの worktree の中で行う（2-1 の隔離のまま。マージも push もしない）。
+- エージェントが権限の確認を出すと `question{kind:"permission"}` が出て、**エージェントへの応答は答えが来るまで保留される**
+  （エージェントは止まったまま）。`answer` で選ばれた選択肢で応答する。
+- 確認の質問：`clarify` が使えるエージェントには、最初のプロンプトに規約が付く
+  （「決めてほしいことがあれば、作業を止め、最後に `QUESTION: …` の行と、あれば `CHOICES: a | b | c` の行を書いて終える」）。
+  ターンの最後のメッセージにこれがあれば `question{kind:"clarify"}` にして、答えを次のターンとして同じセッションに送る。
+- ターンが終わったら受け入れコマンド（あれば worktree で実行）の結果を添えて `result_ready`。判断を待つあいだ `idle_close_sec` だけプロセスを生かす。
+- `review revise`：プロセスが生きていれば次のターンとして送る。閉じていれば `session/load` で再開（エージェントが対応していて、`resume` が有効なとき）。
+  できなければ、元の巻物・前回の要約・差分の統計・修正の指示をまとめた新しいセッションで続ける。どれを使ったかは対話ログ（`system`）に残る。
+- Hub の再起動：`running` / `verifying` と、始まったあとの `waiting_input` は failure「Hub が再起動したため中断しました。」。
+  まだ何も起動していない承認待ちと、`awaiting_review` は残る（差し戻しは再開か新しいセッションで続く）。
+- 取り消し（`cancel`）は `awaiting_review` からもできる。
+
+## v2 への翻訳（hello の protocol が 2 のクライアント）
+
+| v3 | v2 のクライアントに見せるもの |
+|---|---|
+| `question{kind:"approval" \| "permission"}` | `approval_request {task_id, request_id（= question_id）, title（= text）, detail}` |
+| `question{kind:"clarify"}`, `result_ready`, `history_result` | 送らない |
+| `approve {task_id, request_id, decision}` | `answer` に直す（`permission` は `allow`/`reject` 系の選択肢へ） |
+| snapshot の `waiting_input` | 承認・権限の質問なら `awaiting_approval` + `pending_approval`、確認の質問なら `running` |
+| snapshot の `verifying` / `awaiting_review` | `running` |
+| v2 の `submit`（`quest_id` + `agent` + `params`） | 従来どおり（`[[quests]]` か mock の params）。**1ターンで受け入れ確認まで済ませ、すぐ `result`**。質問の読み取りも、レビュー待ちもない。 |
+
+## `acp` アダプタ（Agent Client Protocol）
+
+JSON-RPC 2.0 を標準入出力（1行1メッセージ）で話す、汎用の ACP クライアント。
+
+| ACP | Hub |
+|---|---|
+| `initialize`（`protocolVersion: 1`、`clientCapabilities` は fs・terminal ともに無し） | 起動のとき。`agentCapabilities.loadSession` と `sessionCapabilities.close` を読む。 |
+| `session/new`（`cwd` は worktree、`mcpServers: []`）／`session/load` | 最初のターン／閉じたあとの再開（`loadSession` が true のとき）。`load` が再生する過去の `session/update` は捨てる。 |
+| `session/prompt` | ターンの入力。応答の `stopReason` でターン終了。`usage`（未確定の項目）があれば合計に足す。 |
+| `session/update`: `agent_message_chunk` | `say`（ツール呼び出しの前と、ターンの最後でまとめる）。最後のメッセージが成果の要約・確認の質問の読み取り元。 |
+| `session/update`: `tool_call` | `progress`（段階の名前はツールの題名）。`usage_update`（文脈の使用量）は消費ではないので数えない。 |
+| `session/request_permission` | `question{kind:"permission"}`。応答を保留し、答えで `{outcome:{outcome:"selected", optionId}}`（`cancel` のときは `cancelled`）。 |
+| `session/cancel`（通知） | `cancel` と Hub の停止のとき。そのあとプロセスを止める。 |
+| `session/close` | エージェントが対応していれば、プロセスを閉じる前に送る。 |
+| `fs/*`・`terminal/*`（エージェント → クライアント） | 能力を名乗っていないので、JSON-RPC エラー -32601 を返す。 |
+
+- 起動は `command`（配列でも文字列でも）＋ `args`、`env`。Windows の npm の `.cmd` / `.ps1` は procutil で解決する。
+- `session/new` の認証エラー（-32000）は「エージェントの認証が必要です」としてタスクの失敗にする。
+- `stopReason` が `refusal` / `cancelled` なら失敗、`max_tokens` / `max_turn_requests` は成果の末尾に注記する。
+- `usage_mode = "cumulative"` を設定すると、応答の `usage` を累計とみなして差分を足す。
+- 何も動きがないまま `idle_timeout_sec`（既定 1800）たつとエージェントを止める（権限の確認を待っているあいだは除く）。
+- 例は pi（pi-acp）。`hub/hub.example.toml` の `[agents.pi]`。確かめたことは `docs/design/agent-workflow.md` の §3.4。

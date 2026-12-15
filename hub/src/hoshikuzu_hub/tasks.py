@@ -796,10 +796,7 @@ class TaskManager:
         live = self.live.get(task_id)
         self._disarm(task_id)
         if live is not None:
-            try:
-                await live.adapter.cancel()
-            except Exception:  # noqa: BLE001
-                log.exception("キャンセルの後片付けに失敗: %s", task_id)
+            # 先に読み手を止める：アダプタを止めたときに出る「中断されました」のエラーで、失敗になってしまわないように
             if live.waiter and not live.waiter[1].done():
                 live.waiter[1].cancel()
             if live.driver and live.driver is not asyncio.current_task():
@@ -808,6 +805,10 @@ class TaskManager:
                     await live.driver
                 except (asyncio.CancelledError, Exception):  # noqa: BLE001
                     pass
+            try:
+                await live.adapter.cancel()
+            except Exception:  # noqa: BLE001
+                log.exception("キャンセルの後片付けに失敗: %s", task_id)
         self.pending_interrupts.pop(task_id, None)
         await self._finish(task_id, st.CANCELLED, summary)
 
