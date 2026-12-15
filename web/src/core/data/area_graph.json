@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "areas": {
+    "home_interior": {"name": "自宅", "wander": [[-2.2, -1.5, -0.9, 2.5]]},
+    "home_exterior": {"name": "自宅周辺", "wander": [[2.0, 2.5, 12.0, 9.0], [2.0, -6.0, 15.0, -3.5]]},
+    "town": {"name": "町", "wander": [[-6.0, -1.0, 6.0, 4.0], [-3.0, 6.5, 3.0, 11.0]]},
+    "forest": {"name": "森", "wander": [[-15.0, -2.5, -3.0, 2.5], [-2.0, -10.0, 2.0, -2.0], [3.0, -3.0, 15.0, 1.0]]},
+    "pond": {"name": "池", "wander": [[-14.0, 1.0, 14.0, 8.0]]},
+    "waterfall": {"name": "滝", "wander": [[-14.0, -3.0, 5.0, 6.0], [-14.0, 7.0, 14.0, 11.0]]},
+    "snow_mountain": {"name": "雪山", "wander": [[-14.0, -4.0, 12.0, 5.0], [-10.0, 6.0, 12.0, 11.0]]}
+  },
+  "edges": [
+    {"a": "home_exterior", "b": "home_interior", "seconds": 3,
+     "a_exit": "HouseDoor", "a_arrive": "from_home", "b_exit": "DoorExit", "b_arrive": "door"},
+    {"a": "home_exterior", "b": "town", "seconds": 14,
+     "a_exit": "TownExit", "a_arrive": "from_town", "b_exit": "HomeExit", "b_arrive": "from_home"},
+    {"a": "town", "b": "forest", "seconds": 20,
+     "a_exit": "ForestExit", "a_arrive": "from_forest", "b_exit": "TownExit", "b_arrive": "from_town"},
+    {"a": "town", "b": "pond", "seconds": 16,
+     "a_exit": "PondExit", "a_arrive": "from_pond", "b_exit": "TownExit", "b_arrive": "from_town"},
+    {"a": "forest", "b": "pond", "seconds": 18,
+     "a_exit": "PondExit", "a_arrive": "from_pond", "b_exit": "ForestExit", "b_arrive": "from_forest"},
+    {"a": "pond", "b": "waterfall", "seconds": 22,
+     "a_exit": "WaterfallExit", "a_arrive": "from_waterfall", "b_exit": "PondExit", "b_arrive": "from_pond"},
+    {"a": "waterfall", "b": "snow_mountain", "seconds": 26,
+     "a_exit": "SnowExit", "a_arrive": "from_snow_mountain", "b_exit": "WaterfallExit", "b_arrive": "from_waterfall"}
+  ]
+}
