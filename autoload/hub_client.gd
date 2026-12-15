@@ -1,5 +1,6 @@
 extends Node
-## Agent Hub への WebSocket 接続（1本）。プロトコル v2 は docs/agent-protocol.md。
+## Agent Hub への WebSocket 接続（1本）。プロトコルは docs/agent-protocol.md（v2 と v3）。
+## 既定は v3（開発の委託）。従来の v2 の流れを試すテストだけが protocol = 2 にする。
 ##
 ## - 既定は ws://127.0.0.1:8765。token は Hub のデータディレクトリの token ファイルから読む。
 ## - 上書きの優先順位：起動引数（--hub-url= / --hub-token-file=）> user://hub.cfg の [hub] url / token_file > 既定。
@@ -15,17 +16,25 @@ signal snapshot_received(tasks: Array)
 ## started / progress / say / result（v1 と同じ形、task_id つき）。
 signal event_received(msg: Dictionary)
 signal approval_requested(msg: Dictionary)
+## v3：ヒロインからの質問（approval / permission / clarify）。
+signal question_received(msg: Dictionary)
+## v3：成果が出てレビュー待ちになった。
+signal result_ready_received(msg: Dictionary)
+## v3：対話ログ（history の答え）。
+signal history_received(msg: Dictionary)
 ## task_id つきの error（要求が受け付けられなかった）。
 signal error_received(msg: Dictionary)
 
 enum State { DISABLED, DISCONNECTED, CONNECTING, AUTHENTICATING, CONNECTED, AUTH_FAILED }
 
 const DEFAULT_URL := "ws://127.0.0.1:8765"
-const PROTOCOL := 2
+const PROTOCOL := 3
 const CONFIG_PATH := "user://hub.cfg"
 const CLOSE_AUTH_FAILED := 4003
 const CONNECT_TIMEOUT_SEC := 8.0
 
+## hello で名乗るプロトコル版。
+var protocol := PROTOCOL
 var url := DEFAULT_URL
 var token_file := ""
 var state: int = State.DISABLED
@@ -39,6 +48,10 @@ var suppress_ack := false
 var hub_quests: Array = []
 var hub_agents: Array = []
 var last_snapshot: Array = []
+## v3 の welcome：許可リストのプロジェクト [{id, name}]、ヒロイン→エージェント [{id, agent}]、上限。
+var projects: Array = []
+var heroines: Array = []
+var limits: Dictionary = {}
 
 var _ws: WebSocketPeer = null
 var _active := false           # ソケットを持っている（接続試行中を含む）
@@ -160,6 +173,14 @@ func send_json(msg: Dictionary) -> int:
 	return _ws.send_text(JSON.stringify(msg))
 
 
+## 担当（ヒロイン）が Hub に載っているか（v3 の welcome）。
+func has_heroine(heroine_id: String) -> bool:
+	for h in heroines:
+		if h is Dictionary and str(h.get("id", "")) == heroine_id:
+			return true
+	return false
+
+
 func ack(task_id: String) -> void:
 	if suppress_ack:
 		return
@@ -248,7 +269,7 @@ func _send_hello() -> void:
 	var token := _read_token()
 	_hello_sent = true
 	_set_state(State.AUTHENTICATING)
-	_ws.send_text(JSON.stringify({"type": "hello", "protocol": PROTOCOL, "token": token, "client": "hoshikuzu-game"}))
+	_ws.send_text(JSON.stringify({"type": "hello", "protocol": protocol, "token": token, "client": "hoshikuzu-game"}))
 
 
 func _on_closed(code: int) -> void:
@@ -278,6 +299,9 @@ func _on_text(text: String) -> void:
 		"welcome":
 			hub_quests = msg.get("quests", []) if msg.get("quests") is Array else []
 			hub_agents = msg.get("agents", []) if msg.get("agents") is Array else []
+			projects = msg.get("projects", []) if msg.get("projects") is Array else []
+			heroines = msg.get("heroines", []) if msg.get("heroines") is Array else []
+			limits = msg.get("limits", {}) if msg.get("limits") is Dictionary else {}
 			welcomed.emit(hub_quests, hub_agents)
 		"snapshot":
 			last_snapshot = msg.get("tasks", []) if msg.get("tasks") is Array else []
@@ -288,6 +312,12 @@ func _on_text(text: String) -> void:
 			event_received.emit(msg)
 		"approval_request":
 			approval_requested.emit(msg)
+		"question":
+			question_received.emit(msg)
+		"result_ready":
+			result_ready_received.emit(msg)
+		"history_result":
+			history_received.emit(msg)
 		"error":
 			if state != State.CONNECTED:
 				_error_before_welcome = true  # hello の拒否。状態は認証失敗として出す

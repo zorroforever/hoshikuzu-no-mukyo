@@ -12,6 +12,7 @@ const TEST_FILES := [
 	"res://tests/test_hub.gd",
 	"res://tests/test_world.gd",
 	"res://tests/test_quests.gd",
+	"res://tests/test_commission.gd",
 ]
 const TEST_SAVE := "user://test_save.json"
 const TEST_TIMEOUT_SEC := 90.0
@@ -90,6 +91,8 @@ func _reset_world() -> void:
 	AgentBridge.backend_override = ""
 	EventBus.clear_modals()
 	HubClient.suppress_ack = false
+	HubClient.protocol = 3
+	Commission.reset()
 	NpcDirector.enabled = false
 	NpcDirector.auto_advance = true
 	NpcDirector.auto_finish = true

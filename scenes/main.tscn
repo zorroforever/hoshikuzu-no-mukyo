@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/characters/player.tscn" id="2_player"]
@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/inventory_ui.tscn" id="11_inv"]
 [ext_resource type="PackedScene" path="res://scenes/ui/scroll_writer.tscn" id="12_writer"]
 [ext_resource type="PackedScene" path="res://scenes/ui/quest_log.tscn" id="13_qlog"]
+[ext_resource type="PackedScene" path="res://scenes/ui/commission_ui.tscn" id="14_comm"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.38, 0.6, 0.95, 1)
@@ -71,3 +72,5 @@ script = ExtResource("3_uiroot")
 [node name="QuestLog" parent="UI" instance=ExtResource("13_qlog")]
 
 [node name="ScrollWriter" parent="UI" instance=ExtResource("12_writer")]
+
+[node name="CommissionUI" parent="UI" instance=ExtResource("14_comm")]

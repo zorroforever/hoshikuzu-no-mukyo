@@ -32,6 +32,52 @@ adapter = "mock"
 name = "確認つきモック"
 require_approval = true
 
+# 委託（v3）：ゲーム側のテスト用。ヒロイン gemini は、権限の確認→聞き返し→納品→差し戻し→再納品を起こす。
+[agents.mock_story]
+adapter = "mock"
+name = "物語つきモック"
+step_seconds = 0.05
+require_approval = true
+
+[[agents.mock_story.scenario.turns]]
+steps = [ {{ name = "読む", say = "読んでるよ" }}, {{ name = "書く", say = "書いてるよ" }} ]
+step_seconds = 0.05
+permission = {{ text = "README.md を書き換えてもいいですか？", detail = {{ path = "README.md" }} }}
+clarify = {{ question = "見出しは日本語と英語のどちらにしますか？", choices = [ "日本語", "英語" ] }}
+usage = {{ input = 2000, output = 1500, cache_write = 0, cache_read = 0 }}
+
+[[agents.mock_story.scenario.turns]]
+steps = [ {{ name = "直す", say = "直してるよ" }} ]
+step_seconds = 0.05
+final = "見出しを整えました。（{{turn}} 回目）"
+usage = {{ input = 1200, output = 800, cache_write = 0, cache_read = 0 }}
+
+[[agents.mock_story.scenario.turns]]
+steps = [ {{ name = "仕上げ", say = "仕上げてるよ" }} ]
+step_seconds = 0.05
+final = "差し戻しを反映しました。（{{turn}} 回目）"
+usage = {{ input = 1000, output = 1000, cache_write = 0, cache_read = 0 }}
+
+[projects.testrepo]
+path = "{repo}"
+name = "テスト用リポジトリ"
+
+[projects.testrepo2]
+path = "{repo}"
+name = "もうひとつの作業場"
+
+[heroines.gemini]
+agent = "mock_story"
+
+[heroines.claude]
+agent = "mock_approve"
+
+[heroines.codex]
+agent = "mock_approve"
+
+[heroines.pi]
+agent = "mock_approve"
+
 [[quests]]
 id = "hub_quick"
 title = "Hub のクイック依頼"
@@ -61,6 +107,16 @@ rewards = {{ exp = 30, gold = 7 }}
 prompt = "ゆっくり進めてください。"
 params = {{ step_seconds = 0.8, steps = [ {{ name = "一", say = "いち" }}, {{ name = "二", say = "に" }}, {{ name = "三", say = "さん" }} ] }}
 """
+
+
+def make_repo(path: Path) -> None:
+    """委託の作業場になる、コミットが1つあるだけの git リポジトリ。"""
+    path.mkdir(parents=True)
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+    (path / "README.md").write_text("# test\n", encoding="utf-8")
+    for args in (["init", "-q", "-b", "main"], ["add", "."], ["commit", "-q", "-m", "init"]):
+        subprocess.run(["git", *args], cwd=path, env=env, check=True)
 
 
 def free_port() -> int:
@@ -108,7 +164,9 @@ def main() -> int:
     data = tmp / "データ dir"
     data.mkdir()
     port = free_port()
-    (data / "hub.toml").write_text(HUB_TOML.format(port=port), encoding="utf-8")
+    repo = tmp / "リポジトリ"
+    make_repo(repo)
+    (data / "hub.toml").write_text(HUB_TOML.format(port=port, repo=str(repo).replace("\\", "/")), encoding="utf-8")
     env = dict(os.environ, PYTHONUTF8="1")
     kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == "win32" else {}
     log = open(tmp / "hub-stdout.log", "wb")
@@ -120,7 +178,8 @@ def main() -> int:
         token_file = data / "token"
         child_env = dict(os.environ, HZ_TEST_HUB_URL=f"ws://127.0.0.1:{port}",
                          HZ_TEST_HUB_TOKEN_FILE=str(token_file).replace("\\", "/"),
-                         HZ_TEST_HUB_DIR=str(tmp).replace("\\", "/"))
+                         HZ_TEST_HUB_DIR=str(tmp).replace("\\", "/"),
+                         HZ_TEST_HUB_REPO=str(repo).replace("\\", "/"))
         print(f"[run_with_hub] Hub: ws://127.0.0.1:{port}（mock、一時データ）", flush=True)
         code = subprocess.run(cmd, env=child_env).returncode
     finally:

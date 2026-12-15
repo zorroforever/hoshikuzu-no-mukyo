@@ -122,7 +122,7 @@ func entries() -> Array[Dictionary]:
 		var label := item_name(item_id)
 		out.append({
 			"key": "scroll:" + str(s.id), "item_id": item_id, "name": "%s「%s」" % [label, title] if title != "" else label,
-			"count": 1, "scroll": s, "description": str(get_def(item_id).get("description", "")), "usable": false,
+			"count": 1, "scroll": s, "description": str(get_def(item_id).get("description", "")), "usable": item_id == "result_scroll",
 		})
 	return out
 

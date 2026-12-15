@@ -20,6 +20,7 @@ AgentBridge="*res://autoload/agent_bridge.gd"
 QuestManager="*res://autoload/quest_manager.gd"
 Items="*res://autoload/items.gd"
 NpcDirector="*res://autoload/npc_director.gd"
+Commission="*res://autoload/commission.gd"
 
 [display]
 

@@ -743,7 +743,8 @@ static func state_label(q: Dictionary) -> String:
 	match str(q.get("state", "")):
 		STATE_ACTIVE:
 			if str(q.get("type", "")) == TYPE_COMMISSION:
-				return "作業中" if str(q.get("task_id", "")) != "" else "巻物待ち"
+				var tid := str(q.get("task_id", ""))
+				return Commission.state_text(tid) if tid != "" else "巻物待ち"
 			return "進行中"
 		STATE_COMPLETED: return "達成"
 		STATE_ABANDONED: return "破棄"

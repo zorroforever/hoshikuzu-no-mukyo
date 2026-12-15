@@ -11,6 +11,7 @@ extends CanvasLayer
 @onready var inventory: Control = $InventoryUI
 @onready var quest_log: Control = $QuestLog
 @onready var scroll_writer: Control = $ScrollWriter
+@onready var commission: Control = $CommissionUI
 
 
 func _ready() -> void:
@@ -19,10 +20,13 @@ func _ready() -> void:
 
 func is_any_open() -> bool:
 	return dialogue.is_open() or name_input.is_open() or quest_board.is_open() or chat_input.is_open() \
-			or shop.is_open() or inventory.is_open() or quest_log.is_open() or scroll_writer.is_open()
+			or shop.is_open() or inventory.is_open() or quest_log.is_open() or scroll_writer.is_open() \
+			or commission.is_open()
 
 
 func close_all() -> void:
+	if commission.is_open():
+		commission.close_all()
 	if scroll_writer.is_open():
 		scroll_writer.cancel()
 	if shop.is_open():

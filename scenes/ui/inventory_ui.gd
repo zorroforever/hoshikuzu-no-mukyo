@@ -141,7 +141,7 @@ func select(key: String) -> void:
 	_body.visible = e.has("scroll")
 	_body.text = _scroll_body(e.scroll) if e.has("scroll") else ""
 	_use_btn.visible = bool(e.usable)
-	_use_btn.text = "使う"
+	_use_btn.text = "レビューする" if str(e.item_id) == "result_scroll" else "使う"
 	for k in _buttons:
 		(_buttons[k] as Button).button_pressed = (k == key)
 
@@ -166,6 +166,15 @@ func use_selected() -> Dictionary:
 	if not bool(e.usable):
 		_message.text = "これは使えません。"
 		return {"ok": false, "reason": "これは使えません。"}
+	if str(e.item_id) == "result_scroll":
+		# 完成した巻物：所持品を閉じてレビュー画面を開く
+		var tid := str((e.scroll as Dictionary).get("task_id", ""))
+		close_inventory()
+		var cui: Node = get_tree().get_first_node_in_group("ui_root").commission
+		if not cui.open_review(tid):
+			open()
+			_message.text = "この巻物は、もうレビューできません。"
+		return {"ok": true}
 	_using = true
 	var item_id := str(e.item_id)
 	# メニューの上からは使えないので、先に閉じてから使う。

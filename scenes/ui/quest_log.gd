@@ -118,6 +118,12 @@ func _ready() -> void:
 	QuestManager.quests_changed.connect(func() -> void:
 		if _open:
 			_rebuild())
+	Commission.log_changed.connect(func(_t: String) -> void:
+		if _open and selected_id != "":
+			_show_detail())
+	Commission.task_changed.connect(func(_t: String) -> void:
+		if _open:
+			_rebuild())
 
 
 ## 今、開いてよいか（会話・ほかの画面・エリア移動の最中は開かない）。
@@ -176,6 +182,9 @@ func select(quest_id: String) -> void:
 		return
 	selected_id = quest_id
 	_confirming = ""
+	var tid := str(QuestManager.get_instance(quest_id).get("task_id", ""))
+	if tid != "":
+		Commission.request_history(tid)   # 全文を Hub から取り寄せる
 	_show_detail()
 
 
@@ -313,7 +322,7 @@ static func _info_text(q: Dictionary) -> String:
 
 static func _log_text(q: Dictionary) -> String:
 	var lines: Array[String] = []
-	for e in q.get("log", []):
+	for e in Commission.display_log(q):
 		lines.append("%s　%s　[%s]　%s" % [QuestManager.format_time(int(e.get("t", 0))), e.get("who", ""), e.get("kind", ""), e.get("text", "")])
 	return "\n".join(lines) if not lines.is_empty() else "（まだ記録がありません）"
 

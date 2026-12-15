@@ -21,6 +21,7 @@ func before_each() -> void:
 	if skipped:
 		print("    SKIP: HZ_TEST_HUB_URL が無い（tools/check.sh か hub/tools/run_with_hub.py 経由で動かす）")
 		return
+	HubClient.protocol = 2   # このファイルは v2 の経路を試す（v3 の委託は test_commission.gd）
 	HubClient.reconnect_min_sec = 0.2
 	HubClient.reconnect_max_sec = 0.5
 	GameState.set_flag("wakeup_seen", true)   # 目覚めの演出は専用のテスト（test_items.gd）で見る

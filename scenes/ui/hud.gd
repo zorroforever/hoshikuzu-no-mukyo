@@ -41,6 +41,7 @@ func _ready() -> void:
 	QuestManager.quest_progress.connect(func(_q: String, _p: float, _s: String) -> void: _refresh_tasks())
 	QuestManager.quest_finished.connect(func(_q: String, _s: String, _m: String, _r: Dictionary) -> void: _refresh_tasks())
 	QuestManager.quests_changed.connect(_refresh_tasks)
+	Commission.task_changed.connect(func(_t: String) -> void: _refresh_tasks())
 	_refresh_stats()
 	_refresh_tasks()
 
@@ -205,7 +206,10 @@ func _refresh_tasks() -> void:
 		_tasks_box.add_child(s)
 	# 掲示板で受けたクエスト（捜索・委託・流れ星）
 	for q in mine:
-		_tasks_box.add_child(UIStyle.label("【%s】%s　%s" % [QuestManager.type_label(str(q.type)), q.title, QuestManager.state_label(q)], 15, Color(0.3, 0.3, 0.45)))
+		var who := ""
+		if str(q.type) == QuestManager.TYPE_COMMISSION and str(q.get("heroine", "")) != "":
+			who = "（%s）" % NpcDirector.heroine_name(str(q.heroine))
+		_tasks_box.add_child(UIStyle.label("【%s】%s　%s%s" % [QuestManager.type_label(str(q.type)), q.title, QuestManager.state_label(q), who], 15, Color(0.3, 0.3, 0.45)))
 
 
 ## HUD に出ている進行中タスクの行（テスト用）。

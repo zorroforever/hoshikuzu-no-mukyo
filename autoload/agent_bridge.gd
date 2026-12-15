@@ -149,7 +149,7 @@ func cancel(task_id: String) -> bool:
 
 
 ## 開発の委託の破棄から呼ばれる入口。結びついたタスクが動いていれば取り消す。
-## 取り消しを求めたこと自体は常に commission_cancel_requested で知らせる（Hub への実際の取り消しは後のフェーズで足す）。
+## 取り消しを求めたことを commission_cancel_requested で知らせる（Hub への cancel は Commission が送る）。
 func cancel_commission(task_id: String) -> bool:
 	commission_cancel_requested.emit(task_id)
 	return cancel(task_id)
@@ -395,6 +395,8 @@ func apply_snapshot(tasks: Array) -> void:
 		var id := str(t.get("task_id", ""))
 		if id == "":
 			continue
+		if str(t.get("heroine", "")) != "":
+			continue   # v3 の委託は Commission が扱う
 		seen[id] = true
 		var status := str(t.get("status", ""))
 		var finished := status in ["success", "failure", "cancelled"]

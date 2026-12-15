@@ -58,6 +58,7 @@ var enabled := true
 var auto_advance := true
 ## true なら ASK / DELIVER を AUTO_FINISH_AFTER 秒で自動的に終える（会話の中身は後のフェーズ）。
 var auto_finish := true
+var _held: Dictionary = {}
 var time_scale := 1.0
 
 var graph: RefCounted
@@ -766,6 +767,8 @@ func _update_queue(now: float) -> void:
 			queue.release(cid)
 	if auto_finish:
 		for id in _ids:
+			if _held.has(id):
+				continue   # 本物の会話（委託の質問・納品）が持っている間は自動で終えない
 			if str(_rec(id).mode) in [ASK, DELIVER] and now >= float(_interact_since.get(id, now)) + AUTO_FINISH_AFTER:
 				finish_interaction(id)
 	var can_start: bool = not EventBus.is_modal_open() and not SceneRouter.busy and not _talk_active()
@@ -795,8 +798,14 @@ func _start_interaction(id: String, kind: String, now: float) -> void:
 	_update_goals()
 
 
+## 質問・納品の会話を本物の UI が受け持つ。finish_interaction まで auto_finish で終わらせない。
+func hold_interaction(id: String) -> void:
+	_held[id] = true
+
+
 ## ASK / DELIVER を終える（会話が済んだ・順番を返す）。次の行き先は desired から決め直す。
 func finish_interaction(id: String) -> void:
+	_held.erase(id)
 	var rec := _rec(id)
 	if not (str(rec.mode) in [ASK, DELIVER, TALK]):
 		return
@@ -859,6 +868,9 @@ func talk(id: String) -> Dictionary:
 	var ui := get_tree().get_first_node_in_group("ui_root")
 	if ui != null and ui.get("dialogue") != null:
 		await ui.dialogue.show_lines(heroine_name(id), lines)
+		# 依頼の巻物を持っていれば、渡す話に進める（委託フロー）
+		if ui.get("commission") != null and Commission.can_offer():
+			await ui.commission.open_handover(id)
 	_end_talk(id)
 	return result
 
@@ -927,6 +939,7 @@ func reset_runtime() -> void:
 	_normalized.clear()
 	_return_modes.clear()
 	_interact_since.clear()
+	_held.clear()
 	_tasks.clear()
 	_player_area = ""
 	_pos_timer = 0.0
