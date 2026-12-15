@@ -4,11 +4,19 @@ extends Node
 ## await できる（切り替えが終わると戻る）。
 
 signal area_changed(area_id: String, spawn_id: String)
+## 古いエリアを取り除く直前（フェードアウト後）。NpcDirector がここで NPC の位置を記録して片付ける。
+signal area_leaving(area_id: String)
+## 帰還の巻物のような「瞬間移動」でエリアが替わった（area_changed のあとに出る）。
+signal teleported(area_id: String, spawn_id: String)
 
 const AREAS := {
 	"home_interior": "res://scenes/areas/home_interior.tscn",
 	"home_exterior": "res://scenes/areas/home_exterior.tscn",
 	"town": "res://scenes/areas/town.tscn",
+	"forest": "res://scenes/areas/forest.tscn",
+	"pond": "res://scenes/areas/pond.tscn",
+	"waterfall": "res://scenes/areas/waterfall.tscn",
+	"snow_mountain": "res://scenes/areas/snow_mountain.tscn",
 }
 
 var fade_time := 0.35
@@ -78,6 +86,7 @@ func change_area(area_id: String, spawn_id: String, fade := true) -> bool:
 		return false
 
 	if is_instance_valid(current_area):
+		area_leaving.emit(current_area_id)
 		_container.remove_child(current_area)
 		current_area.queue_free()
 	var packed: PackedScene = load(AREAS[area_id])
@@ -101,6 +110,14 @@ func change_area(area_id: String, spawn_id: String, fade := true) -> bool:
 		_fade_rect.color.a = 0.0
 	busy = false
 	return true
+
+
+## 瞬間移動（帰還の巻物など）。通常の出口移動と同じ切り替えに、teleported を足したもの。
+func teleport_to(area_id: String, spawn_id: String, fade := true) -> bool:
+	var ok: bool = await change_area(area_id, spawn_id, fade)
+	if ok:
+		teleported.emit(area_id, spawn_id)
+	return ok
 
 
 func _fade_to(alpha: float) -> void:

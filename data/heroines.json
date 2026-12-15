@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "roam_dwell": [20.0, 45.0],
+  "heroines": {
+    "claude": {
+      "name": "Claude",
+      "agent": "claude-code",
+      "roam_areas": ["town", "pond"],
+      "workshop": {"area": "town", "pos": [11.0, 0.0, -6.4], "look_at": [11.0, 1.0, -8.0]},
+      "look": {
+        "dress_color": "#f4d9c6", "hair_color": "#e3b45c", "hat": "none", "ribbon_color": "#d9573b",
+        "collar_color": "#ffffff", "shoe_color": "#8a4a3a", "outfit": "dress", "long_hair": true,
+        "scale": 1.0, "props": ["big_ribbon", "skirt_frill", "parasol"]
+      },
+      "intro": "はじめまして。わたくし、Claudeと申しますの。どうぞお見知りおきを。",
+      "lines": [
+        "ごきげんよう。今日もよい風ですわね。",
+        "あら、お散歩ですの？わたくしも、少し歩いてきたところですのよ。",
+        "ご用があれば、いつでもお声がけくださいませ。"
+      ]
+    },
+    "codex": {
+      "name": "Codex",
+      "agent": "codex",
+      "roam_areas": ["waterfall", "snow_mountain"],
+      "workshop": {"area": "waterfall", "pos": [10.0, 0.0, -2.6], "look_at": [10.0, 0.9, -4.2]},
+      "look": {
+        "dress_color": "#2f4858", "hair_color": "#1c1c28", "hat": "none", "ribbon_color": "#9fb8c8",
+        "collar_color": "#f2f2f2", "shoe_color": "#2a2a30", "outfit": "dress", "long_hair": false,
+        "scale": 1.0, "props": ["glasses", "notebook", "pencil"]
+      },
+      "intro": "あなたが噂の冒険者ね。私はCodex。よろしく。",
+      "lines": [
+        "おはよう。…あら、どうしたの？そんなに慌てて。",
+        "コードの読み方なら、あとで教えてあげてもいいわ。",
+        "静かな場所は好き。滝の音を聞いていると、考えがまとまるの。"
+      ]
+    },
+    "gemini": {
+      "name": "Gemini",
+      "agent": "gemini",
+      "roam_areas": ["pond", "snow_mountain"],
+      "workshop": {"area": "pond", "pos": [-12.0, 0.0, -5.4], "look_at": [-12.0, 1.4, -8.0]},
+      "look": {
+        "dress_color": "#6d63d9", "hair_color": "#9a8cf2", "hat": "none", "ribbon_color": "#ffd95a",
+        "collar_color": "#e9e5ff", "shoe_color": "#4a3f9a", "outfit": "dress", "long_hair": false,
+        "scale": 1.05, "props": ["twin_tails", "star_pins", "star_pendant"]
+      },
+      "intro": "はじめまして！私はGemini。お姉さんって呼んでもいいのよ？",
+      "lines": [
+        "あら、いらっしゃい。星がきれいな夜は、池のほとりへおいで。",
+        "ふたつ並んだ星は、双子星っていうのよ。ふふ、ちょっとロマンチックでしょ？",
+        "困ったことがあったら、お姉さんに相談してね。"
+      ]
+    },
+    "pi": {
+      "name": "Pi",
+      "agent": "pi",
+      "roam_areas": ["forest", "home_exterior"],
+      "workshop": {"area": "forest", "pos": [3.6, 0.0, 6.5], "look_at": [7.0, 0.4, 6.5]},
+      "look": {
+        "dress_color": "#f6c445", "hair_color": "#c8742f", "hat": "headband", "hat_color": "#4fbf7f",
+        "ribbon_color": "#4fbf7f", "collar_color": "#fff6d6", "shoe_color": "#d9573b", "outfit": "tunic",
+        "accent_color": "#ffffff", "pants_color": "#3c8f66", "long_hair": false,
+        "scale": 0.86, "props": ["pom_poms", "backpack", "pi_badge"]
+      },
+      "intro": "はじめまして！わたしはPi！いっしょに遊ぼう？",
+      "lines": [
+        "わーい、こんにちは！畑の野菜、ぐんぐん育ってるんだよ！",
+        "わたし、がんばるから、なんでも頼ってね！",
+        "πはね、ぐるぐる終わらない数なんだって。すごいよね！"
+      ]
+    }
+  }
+}

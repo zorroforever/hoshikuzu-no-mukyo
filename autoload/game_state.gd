@@ -2,8 +2,8 @@ extends Node
 ## プレイヤーの永続状態とセーブ／ロード。
 ##
 ## セーブ形式（user://save.json）:
-##   { "schema_version": 3, "player_name": "", "level": 1, "exp": 0, "gold": 0, "flags": {},
-##     "rewarded_tasks": [], "items": {}, "scrolls": [] }
+##   { "schema_version": 4, "player_name": "", "level": 1, "exp": 0, "gold": 0, "flags": {},
+##     "rewarded_tasks": [], "items": {}, "scrolls": [], "npcs": {}, "world_time": 0.0 }
 ## rewarded_tasks は報酬を付与済みのタスク id（新しいものが後ろ。上限 MAX_REWARDED_TASKS）。
 ## Hub の result が再接続や再起動をまたいで再送されても、報酬を二重に付与しないために使う。
 ## 所持品（v3）：
@@ -11,6 +11,11 @@ extends Node
 ##   scrolls 1つずつ中身をもつ巻物の配列。各要素は { "id", "item_id", ... }。
 ##           item_id は "request_scroll"（title, prompt, created_at）や、後のフェーズの
 ##           "result_scroll"（task_id など）。知らないキーもそのまま保存・復元する。
+## ワールド（v4）：
+##   npcs       ヒロインごとの NpcRecord { npc_id: { area_id, pos, mode, route, met, ... } }
+##              （中身の形と意味は NpcDirector が決める。ここでは辞書のまま保存・復元する）
+##   world_time ワールド時計の秒（画面外の移動の到着時刻などに使う）
+## Hub のタスク状態は保存しない（再接続で Hub から取り直す）。
 ## 売買や使う処理は Items（autoload/items.gd）が担う。
 ## exp は「現在のレベル内での経験値」。必要量は exp_required() だけで決まる。
 ## 将来スキーマを変えるときは SCHEMA_VERSION を上げ、_migrate_step() に「N → N+1」の変換を足す
@@ -21,8 +26,10 @@ signal stats_changed
 signal name_changed(new_name: String)
 ## 所持品（items / scrolls）が変わった。
 signal inventory_changed
+## セーブの読み込み・初期化でワールド状態（npcs / world_time）が入れ替わった。NpcDirector が受け取る。
+signal world_loaded
 
-const SCHEMA_VERSION := 3
+const SCHEMA_VERSION := 4
 const DEFAULT_SAVE_PATH := "user://save.json"
 const NAME_MAX_LENGTH := 12
 const MAX_LEVEL := 99
@@ -32,6 +39,8 @@ const MAX_REWARDED_TASKS := 200
 const MAX_STACK := 99
 ## 持てる巻物（個体）の数の上限。
 const MAX_SCROLLS := 200
+## 保存する NpcRecord の数の上限。
+const MAX_NPCS := 32
 
 var save_path: String = DEFAULT_SAVE_PATH
 var player_name: String = ""
@@ -42,6 +51,8 @@ var flags: Dictionary = {}
 var rewarded_tasks: Array[String] = []
 var items: Dictionary = {}                 # item_id -> 個数（重ねて持つ道具）
 var scrolls: Array[Dictionary] = []        # 1つずつ中身をもつ巻物
+var npcs: Dictionary = {}                  # npc_id -> NpcRecord（辞書）
+var world_time: float = 0.0                # ワールド時計（秒）
 
 
 func _ready() -> void:
@@ -249,6 +260,16 @@ func _load_scrolls(raw: Variant) -> void:
 			scrolls.append(s)
 
 
+## セーブから読んだ NpcRecord を整える（辞書以外は捨てる。中身は NpcDirector が正規化する）。
+func _load_npcs(raw: Variant) -> void:
+	npcs = {}
+	if not (raw is Dictionary):
+		return
+	for k in raw:
+		if str(k) != "" and raw[k] is Dictionary and npcs.size() < MAX_NPCS:
+			npcs[str(k)] = (raw[k] as Dictionary).duplicate(true)
+
+
 # ---------------------------------------------------------------- セーブ／ロード
 
 func to_dict() -> Dictionary:
@@ -262,6 +283,8 @@ func to_dict() -> Dictionary:
 		"rewarded_tasks": rewarded_tasks.duplicate(),
 		"items": items.duplicate(),
 		"scrolls": scrolls.duplicate(true),
+		"npcs": npcs.duplicate(true),
+		"world_time": world_time,
 	}
 
 
@@ -280,9 +303,13 @@ func from_dict(d: Dictionary) -> void:
 			mark_rewarded(str(id))
 	_load_items(d.get("items", {}))
 	_load_scrolls(d.get("scrolls", []))
+	_load_npcs(d.get("npcs", {}))
+	var wt: Variant = d.get("world_time", 0.0)
+	world_time = maxf(float(wt), 0.0) if (wt is int or wt is float) else 0.0
 	stats_changed.emit()
 	inventory_changed.emit()
 	name_changed.emit(player_name)
+	world_loaded.emit()
 
 
 ## 古いスキーマのセーブを現在の形に変換する（版を1つずつ順に上げる）。
@@ -314,6 +341,12 @@ func _migrate_step(from_version: int, d: Dictionary) -> Dictionary:
 				d["items"] = {}
 			if not d.has("scrolls"):
 				d["scrolls"] = []
+		3:
+			# v3 → v4: ワールド状態（ヒロインの NpcRecord とワールド時計）を足す。
+			if not d.has("npcs"):
+				d["npcs"] = {}
+			if not d.has("world_time"):
+				d["world_time"] = 0.0
 		_:
 			push_warning("[GameState] 未知の版からの移行です: %d" % from_version)
 	return d
@@ -361,9 +394,12 @@ func reset_state() -> void:
 	rewarded_tasks = []
 	items = {}
 	scrolls = []
+	npcs = {}
+	world_time = 0.0
 	stats_changed.emit()
 	inventory_changed.emit()
 	name_changed.emit(player_name)
+	world_loaded.emit()
 
 
 ## セーブを消して初期状態に戻す（デバッグ用・「最初から」）。

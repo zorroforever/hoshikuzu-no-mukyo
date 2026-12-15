@@ -114,20 +114,56 @@ flowchart LR
 {"type":"result","task_id":"t1","status":"success","summary":"終わったよ！"}
 ```
 
+## ワールドとヒロイン（フェーズ2-5）
+
+町から先に、森・池・滝・雪山の4エリアがある。エリア同士は出口でつながっていて、プレイヤーも NPC も同じ道を通る。
+
+```text
+自宅の中 ⇔ 自宅周辺 ⇔ 町 ⇔ 森 ⇔ 池 ⇔ 滝 ⇔ 雪山
+                       └──────⇔ 池（町から直接）
+```
+
+辺ごとの出口名・到着スポーン・画面外での移動秒数は `data/area_graph.json`。`tests/test_world.gd` が、グラフの各辺に対応する出口がシーンにあり、行き先が合っていることを確かめる。
+
+### ヒロイン4人
+
+| 名前 | 印象 | 目印 | 巡回するエリア | 作業場 |
+|---|---|---|---|---|
+| Claude | お嬢様 | 大きなリボン・日傘・フリル | 町・池 | 町 |
+| Codex | レディ | 眼鏡・手帳・鉛筆 | 滝・雪山 | 滝 |
+| Gemini | お姉さん | ツインテール・星のピン・星のペンダント | 池・雪山 | 池 |
+| Pi | 妹 | ぽんぽん髪・リュック・πのバッジ（小柄） | 森・自宅周辺 | 森 |
+
+見た目はプリミティブの組み立てで、実在のロゴは使っていない。初めて話すと「友達になった」と出て、`met` が立つ。
+
+### NpcDirector：論理層と表示層
+
+- **論理層 `NpcDirector`（autoload）**：全ヒロインの居場所・状態を、表示されていないエリアも含めて時間で進める。モードは ROAM / TRAVEL / TO_PLAYER / TO_WORKSHOP / WORK / TALK / ASK / DELIVER。画面外の移動は経路と到着時刻（秒）で進み、時刻どおりに着く。状態は `GameState.npcs` に保存される（セーブ v4）。
+- **表示層 `HeroineActor`**：いまのエリアにいるヒロインだけが出る。出口へ歩いて消え、入ってきたのと同じ出口側から現れる。壁沿いの回避は側方のプローブによるステアリングで、ナビメッシュは焼いていない。
+- **TO_PLAYER**：プレイヤーのいるエリアへ向かい、プレイヤーが別のエリアへ移ったり帰還の巻物で瞬間移動したりすると、行き先を引き直して追う。
+- **話しかけ（`InteractionQueue`）**：同時に会話できるのは1人。質問（ask）が納品（deliver）より先で、プレイヤーが会話やメニューの最中なら近くで待つ。
+
+Hub のタスクとはまだつながっていない。差し込み口は `NpcDirector.set_task(heroine_id, {state, answered, received})`（`state` は `running` / `verifying` / `waiting_input` / `awaiting_review` など）。`desired()` は設計書 `docs/design/agent-workflow.md` §2.4 の表どおり。テストは偽のタスク状態を入れて動かす。
+
+ヒロインは、チュートリアルを終えてから動き始める。テストランナーは既定でディレクターを止めていて、`test_world.gd` が必要なときだけ有効にし、`NpcDirector.advance(dt)` で時計を手で進める。
+
 ## ディレクトリ構成
 
 ```text
 project.godot            プロジェクト設定（autoload・入力・既定テーマ）
 assets/fonts/            M PLUS Rounded 1c（Regular / Bold）と OFL.txt
 assets/theme/            既定テーマ（同梱フォントを指定）
-autoload/                EventBus / GameState / SceneRouter / HubClient / AgentBridge / QuestManager / Items
+autoload/                EventBus / GameState / SceneRouter / HubClient / AgentBridge / QuestManager / Items / NpcDirector
+autoload/area_graph.gd   エリアグラフ（経路探索）　autoload/interaction_queue.gd  ヒロインからの話しかけの順番
 autoload/agent_backends/ agent_backend.gd（共通インターフェース）/ mock_backend.gd / process_backend.gd
 data/quests.json         クエスト定義（担当 NPC・エージェント・報酬・ステップ）
 data/agents.json         エージェント定義（backend: "mock" | "process" | "hub"）
 data/items.json          道具の定義と道具屋の品ぞろえ
+data/area_graph.json     エリア間の辺（出口名・到着スポーン・画面外の移動秒数）とぶらぶら歩く範囲
+data/heroines.json       ヒロイン4人の見た目・巡回エリア・作業場・セリフ
 scenes/main.tscn         エリアのコンテナ＋プレイヤー＋UI
-scenes/areas/            home_interior / home_exterior / town
-scenes/characters/       player / black_cat / worker_npc / shopkeeper（見た目は chibi_builder.gd で組み立て）
+scenes/areas/            home_interior / home_exterior / town / forest / pond / waterfall / snow_mountain
+scenes/characters/       player / black_cat / worker_npc / shopkeeper / heroine_actor（見た目は chibi_builder.gd で組み立て）
 scenes/ui/               hud / dialogue_box / name_input / quest_board / chat_input / approval_dialog / shop_ui / inventory_ui / scroll_writer
 tools/mock_agent.py      プロトコルを話すモックエージェント
 tools/check.sh           受け入れゲート
@@ -149,6 +185,7 @@ GODOT=/path/to/godot bash tools/check.sh
 2. ヘッドレスでのインポート
 3. 全 `.gd` / `.tscn` の読み込み（`--import` は参照されていないスクリプトのパースエラーを報告しないため）
 4. ヘッドレステスト：レベルアップ、セーブ／ロード、名前のバリデーション、外部プロセスでのタスク実行・割り込み・キャンセル・異常終了、入力を模擬して階段を降りる物理テスト、`main.tscn` から最初の起動でクエスト完了まで進める通しテスト、自宅の机・道具屋・所持品・巻物（書く／帰還）・目覚めの演出・セーブ v1/v2 からの移行（`tests/test_items.gd`）
+   さらに `tests/test_world.gd`：経路探索、画面外の移動が時刻どおりに着くこと、ヒロインの出入り、TO_PLAYER の追跡（エリア移動・帰還の巻物）、話しかけの順番、`desired()` の表、保存と読み込み、出会い、物理込みで歩いてきて話しかける動き、全エリアの行き来
 6. `main.tscn` を 600 フレーム動かすスモークテスト
 
 Godot はスクリプトエラーがあっても exit 0 で終わることがあるため、`check.sh` は各ステップの出力も検査する。テストを1つだけ動かすには：
@@ -168,6 +205,7 @@ godot --headless --path . res://tests/run_tests.tscn -- --only=test_e2e
 
 ## 既知の制限
 
+- ヒロインの歩きは、ナビメッシュではなく壁への当たりを避けるステアリング。入り組んだ地形では詰まって、数秒後に目的地へ飛ぶことがある。4エリア・ヒロインの見た目は表示環境で未確認（ヘッドレスのテストのみ）。
 - 見た目（キャラクターの造形・UI の配置・フォントの表示・カメラ）は表示環境でまだ確認していない。
 - 日本語 IME での名前入力は、Godot の `LineEdit` 標準の対応に任せており、実機では未確認。
 - エクスポートしたビルドでは `res://tools/mock_agent.py` を起動できないため、外部プロセスのクエストは失敗扱いになる。エディタまたはプロジェクトのフォルダから起動して遊ぶ（フェーズ2の Agent Hub で解消予定）。

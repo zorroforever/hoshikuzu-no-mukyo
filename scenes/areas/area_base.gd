@@ -52,6 +52,14 @@ func get_spawn_ids() -> Array:
 	return _spawns.keys()
 
 
+## 出口ノード（add_exit の node_name）のワールド座標。無ければ NAN のベクトル。
+func get_exit_position(exit_name: String) -> Vector3:
+	var n := get_node_or_null(exit_name) as Node3D
+	if n == null:
+		return Vector3(NAN, NAN, NAN)
+	return n.global_position
+
+
 # ---------------------------------------------------------------- 組み立て用
 
 func mat(color: Color) -> StandardMaterial3D:
@@ -72,6 +80,27 @@ func add_visual_box(size: Vector3, pos: Vector3, color: Color, rot_deg := Vector
 	mi.rotation_degrees = rot_deg
 	(parent if parent != null else self).add_child(mi)
 	return mi
+
+
+## 半透明の材質（水など。キャッシュしない：アニメで色を変えてよい）。
+func trans_mat(color: Color, glow := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.2
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = Color(color.r, color.g, color.b)
+		m.emission_energy_multiplier = glow
+	return m
+
+
+## 点 p（XZ）が矩形（[minx, minz, maxx, maxz]）の margin 内側にあるか。
+static func in_rects(p: Vector3, rects: Array, margin := 0.0) -> bool:
+	for r in rects:
+		if p.x > float(r[0]) - margin and p.x < float(r[2]) + margin and p.z > float(r[1]) - margin and p.z < float(r[3]) + margin:
+			return true
+	return false
 
 
 ## 見えない壁の物理レイヤー（プレイヤーは当たるがカメラの SpringArm は当たらない）。
@@ -104,6 +133,33 @@ func add_box(size: Vector3, pos: Vector3, color: Color, rot_deg := Vector3.ZERO,
 		var bm := BoxMesh.new()
 		bm.size = size
 		mi.mesh = bm
+		mi.material_override = mat(color)
+		body.add_child(mi)
+	add_child(body)
+	return body
+
+
+## 当たり判定つきの円柱（StaticBody3D）。見た目は color.a > 0 のときだけ。
+func add_cylinder_body(radius: float, height: float, pos: Vector3, color: Color, node_name := "") -> StaticBody3D:
+	var body := StaticBody3D.new()
+	if node_name != "":
+		body.name = node_name
+	body.position = pos
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = radius
+	shape.height = height
+	cs.shape = shape
+	body.add_child(cs)
+	if color.a > 0.0:
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = radius
+		cm.bottom_radius = radius
+		cm.height = height
+		mi.mesh = cm
 		mi.material_override = mat(color)
 		body.add_child(mi)
 	add_child(body)

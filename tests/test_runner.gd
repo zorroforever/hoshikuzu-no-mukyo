@@ -10,6 +10,7 @@ const TEST_FILES := [
 	"res://tests/test_e2e_main.gd",
 	"res://tests/test_items.gd",
 	"res://tests/test_hub.gd",
+	"res://tests/test_world.gd",
 ]
 const TEST_SAVE := "user://test_save.json"
 const TEST_TIMEOUT_SEC := 90.0
@@ -88,6 +89,10 @@ func _reset_world() -> void:
 	AgentBridge.backend_override = ""
 	EventBus.clear_modals()
 	HubClient.suppress_ack = false
+	NpcDirector.enabled = false
+	NpcDirector.auto_advance = true
+	NpcDirector.auto_finish = true
+	NpcDirector.time_scale = 1.0
 	QuestManager.clear_hub_quests()
 	for a in ["move_forward", "move_back", "move_left", "move_right"]:
 		Input.action_release(a)

@@ -78,6 +78,14 @@ func _build() -> void:
 	add_label("← 家へ", Vector3(0, 2.2, 14.5), 56)
 	add_spawn("from_home", Vector3(0, 0.05, 12.0), 0.0)
 
+	# 森（東）と池（西）への出口
+	add_label("森へ →", Vector3(15.0, 2.2, 0.5), 56)
+	add_exit("ForestExit", Vector3(1.0, 2.0, 4.0), Vector3(16.2, 1.0, 0.5), "forest", "from_town")
+	add_spawn("from_forest", Vector3(14.6, 0.05, 0.5), 90.0)
+	add_label("← 池へ", Vector3(-15.0, 2.2, -6.0), 56)
+	add_exit("PondExit", Vector3(1.0, 2.0, 4.0), Vector3(-16.2, 1.0, -6.0), "pond", "from_town")
+	add_spawn("from_pond", Vector3(-14.6, 0.05, -6.0), -90.0)
+
 
 ## 道具屋の屋台：カウンターの向こうに店主、背後に棚、上に縞の庇。
 func _build_shop() -> void:

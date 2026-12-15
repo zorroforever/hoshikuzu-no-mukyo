@@ -153,7 +153,7 @@ func use_return_scroll() -> Dictionary:
 		return {"ok": false, "reason": reason}
 	GameState.remove_item("return_scroll", 1)
 	GameState.save_game()
-	var moved: bool = await SceneRouter.change_area(HOME_AREA, HOME_SPAWN)
+	var moved: bool = await SceneRouter.teleport_to(HOME_AREA, HOME_SPAWN)
 	if not moved:
 		GameState.add_item("return_scroll", 1, max_stack_of("return_scroll"))   # 動けなかったら返す
 		GameState.save_game()

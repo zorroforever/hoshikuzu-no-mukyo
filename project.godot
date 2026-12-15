@@ -19,6 +19,7 @@ HubClient="*res://autoload/hub_client.gd"
 AgentBridge="*res://autoload/agent_bridge.gd"
 QuestManager="*res://autoload/quest_manager.gd"
 Items="*res://autoload/items.gd"
+NpcDirector="*res://autoload/npc_director.gd"
 
 [display]
 
