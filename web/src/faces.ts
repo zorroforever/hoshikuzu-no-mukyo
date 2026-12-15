@@ -4,131 +4,199 @@ import * as THREE from "three";
 export const FACE_W = 1024;
 export const FACE_H = 720;
 
-function eye(g: CanvasRenderingContext2D, cx: number, cy: number, side: -1 | 1, closed: boolean, iris: [string, string]): void {
-  const w = 118;
-  const h = 150;
+/** 顔の案：a = 大きなうるうる瞳 / b = まんまる瞳とにっこり口 / c = たれ目のやさしい顔 */
+export type FaceStyle = "a" | "b" | "c";
+
+interface EyeSpec {
+  w: number; // 半幅
+  h: number; // 半高
+  tilt: number; // 外側を下げる角度（rad）。たれ目
+  iris: [string, string];
+  sparkle: boolean;
+  lash: number;
+}
+
+const INK = "#4a2f3d";
+
+function eye(g: CanvasRenderingContext2D, cx: number, cy: number, side: -1 | 1, closed: boolean, s: EyeSpec): void {
+  const { w, h } = s;
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(side * s.tilt);
   if (closed) {
-    // 閉じた目：やわらかいアーチ
-    g.strokeStyle = "#4a2f3d";
-    g.lineWidth = 11;
+    // 閉じた目：やわらかいアーチ＋まつげ
+    g.strokeStyle = INK;
+    g.lineWidth = 12;
     g.lineCap = "round";
     g.beginPath();
-    g.moveTo(cx - w * 0.85, cy + 8);
-    g.quadraticCurveTo(cx, cy + 46, cx + w * 0.85, cy + 8);
+    g.moveTo(-w * 0.85, 6);
+    g.quadraticCurveTo(0, 56, w * 0.85, 6);
     g.stroke();
-    // まつげ
-    g.lineWidth = 8;
+    g.lineWidth = 9;
     g.beginPath();
-    g.moveTo(cx + side * w * 0.85, cy + 8);
-    g.lineTo(cx + side * (w * 0.85 + 22), cy - 6);
+    g.moveTo(side * w * 0.85, 6);
+    g.lineTo(side * (w * 0.85 + 26), -10);
     g.stroke();
+    g.restore();
     return;
   }
   // 白目
   g.save();
   g.beginPath();
-  g.ellipse(cx, cy, w, h, 0, 0, Math.PI * 2);
+  g.ellipse(0, 0, w, h, 0, 0, Math.PI * 2);
   g.clip();
   g.fillStyle = "#fffdfb";
-  g.fillRect(cx - w, cy - h, w * 2, h * 2);
-  // 虹彩（上が濃く下が明るいグラデーション）
-  const ix = cx + side * -4;
-  const grad = g.createLinearGradient(0, cy - h, 0, cy + h);
-  grad.addColorStop(0, iris[0]);
-  grad.addColorStop(0.55, iris[1]);
-  grad.addColorStop(1, "#ffd3e6");
+  g.fillRect(-w, -h, w * 2, h * 2);
+  // 虹彩：上が濃く下が明るいグラデーション。白目をほとんど見せず大きく
+  const grad = g.createLinearGradient(0, -h, 0, h);
+  grad.addColorStop(0, s.iris[0]);
+  grad.addColorStop(0.55, s.iris[1]);
+  grad.addColorStop(1, "#ffd9ea");
   g.fillStyle = grad;
   g.beginPath();
-  g.ellipse(ix, cy + 6, w * 0.82, h * 0.96, 0, 0, Math.PI * 2);
+  g.ellipse(side * -3, 4, w * 0.94, h * 0.99, 0, 0, Math.PI * 2);
   g.fill();
   // 瞳孔
-  g.fillStyle = "#3a2140";
+  g.fillStyle = "#34193c";
   g.beginPath();
-  g.ellipse(ix, cy + 2, w * 0.38, h * 0.5, 0, 0, Math.PI * 2);
+  g.ellipse(side * -3, 0, w * 0.4, h * 0.46, 0, 0, Math.PI * 2);
   g.fill();
+  // 虹彩の下側のきらめきリング
+  const ring = g.createRadialGradient(side * -3, h * 0.55, 2, side * -3, h * 0.55, w * 0.7);
+  ring.addColorStop(0, "rgba(255,240,255,0.55)");
+  ring.addColorStop(1, "rgba(255,240,255,0)");
+  g.fillStyle = ring;
+  g.fillRect(-w, 0, w * 2, h);
   // 上まぶたの影
-  const lid = g.createLinearGradient(0, cy - h, 0, cy - h * 0.2);
-  lid.addColorStop(0, "rgba(70,30,70,0.55)");
-  lid.addColorStop(1, "rgba(70,30,70,0)");
+  const lid = g.createLinearGradient(0, -h, 0, -h * 0.1);
+  lid.addColorStop(0, "rgba(60,25,70,0.65)");
+  lid.addColorStop(1, "rgba(60,25,70,0)");
   g.fillStyle = lid;
-  g.fillRect(cx - w, cy - h, w * 2, h * 0.8);
-  // ハイライト
+  g.fillRect(-w, -h, w * 2, h * 0.9);
+  // ハイライト（大きいのと小さいの）
   g.fillStyle = "#ffffff";
   g.beginPath();
-  g.ellipse(ix - side * 26 - 8, cy - h * 0.38, 30, 38, 0, 0, Math.PI * 2);
+  g.ellipse(-side * 6 - w * 0.22, -h * 0.34, w * 0.27, h * 0.22, 0, 0, Math.PI * 2);
   g.fill();
   g.beginPath();
-  g.ellipse(ix + side * 30, cy + h * 0.36, 14, 17, 0, 0, Math.PI * 2);
+  g.ellipse(side * 6 + w * 0.3, h * 0.4, w * 0.12, h * 0.1, 0, 0, Math.PI * 2);
   g.fill();
+  if (s.sparkle) {
+    // 小さな星のきらり
+    g.beginPath();
+    const sx = side * 6 + w * 0.34;
+    const sy = -h * 0.12;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const r = i % 2 === 0 ? w * 0.2 : w * 0.06;
+      g.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
+    }
+    g.closePath();
+    g.fill();
+  }
   g.restore();
   // 上まぶたの太い線
-  g.strokeStyle = "#4a2f3d";
+  g.strokeStyle = INK;
   g.lineCap = "round";
-  g.lineWidth = 15;
+  g.lineWidth = 17;
   g.beginPath();
-  g.ellipse(cx, cy, w, h, 0, Math.PI * 1.04, Math.PI * 1.96);
+  g.ellipse(0, 0, w, h, 0, Math.PI * 1.04, Math.PI * 1.96);
   g.stroke();
-  g.lineWidth = 9;
-  g.beginPath();
-  g.moveTo(cx + side * w * 0.9, cy - h * 0.32);
-  g.lineTo(cx + side * (w * 0.9 + 30), cy - h * 0.52);
-  g.stroke();
+  // まつげ
+  g.lineWidth = 10;
+  for (let i = 0; i < s.lash; i++) {
+    const a = Math.PI * (side > 0 ? 1.82 - i * 0.14 : 1.18 + i * 0.14);
+    const x0 = Math.cos(a) * w;
+    const y0 = Math.sin(a) * h;
+    g.beginPath();
+    g.moveTo(x0, y0);
+    g.lineTo(x0 + side * (24 + i * 4), y0 - 16 + i * 5);
+    g.stroke();
+  }
   // 下まぶたの淡い線
-  g.strokeStyle = "rgba(160,110,130,0.55)";
+  g.strokeStyle = "rgba(160,110,130,0.5)";
   g.lineWidth = 5;
   g.beginPath();
-  g.ellipse(cx, cy, w, h, 0, Math.PI * 0.12, Math.PI * 0.88);
+  g.ellipse(0, 0, w, h, 0, Math.PI * 0.16, Math.PI * 0.84);
   g.stroke();
+  g.restore();
 }
 
-export function paintFace(closed: boolean): THREE.CanvasTexture {
+export function paintFace(closed: boolean, style: FaceStyle = "a"): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = FACE_W;
   c.height = FACE_H;
   const g = c.getContext("2d")!;
   g.clearRect(0, 0, FACE_W, FACE_H);
-  const ey = 360;
+  const cx = FACE_W / 2;
+  const specs: Record<FaceStyle, { ey: number; gap: number; eye: EyeSpec; brow: number; blush: number }> = {
+    a: { ey: 440, gap: 205, eye: { w: 120, h: 158, tilt: 0, iris: ["#5b3f9a", "#c680cf"], sparkle: false, lash: 1 }, brow: 0, blush: 0.55 },
+    b: { ey: 448, gap: 208, eye: { w: 136, h: 142, tilt: 0, iris: ["#4a58b0", "#86b4ee"], sparkle: true, lash: 0 }, brow: 0.05, blush: 0.65 },
+    c: { ey: 440, gap: 215, eye: { w: 130, h: 122, tilt: 0.2, iris: ["#7a4a8c", "#e49bb8"], sparkle: false, lash: 2 }, brow: -0.12, blush: 0.75 },
+  };
+  const sp = specs[style];
+  const ey = sp.ey;
   // ほほの赤み
   for (const sx of [-1, 1]) {
-    const bx = FACE_W / 2 + sx * 270;
-    const rg = g.createRadialGradient(bx, ey + 120, 4, bx, ey + 120, 90);
-    rg.addColorStop(0, "rgba(255,120,150,0.55)");
-    rg.addColorStop(1, "rgba(255,120,150,0)");
+    const bx = cx + sx * (sp.gap + 70);
+    const by = ey + 150;
+    const rg = g.createRadialGradient(bx, by, 4, bx, by, 100);
+    rg.addColorStop(0, `rgba(255,115,150,${sp.blush})`);
+    rg.addColorStop(1, "rgba(255,115,150,0)");
     g.fillStyle = rg;
     g.beginPath();
-    g.ellipse(bx, ey + 120, 100, 62, 0, 0, Math.PI * 2);
+    g.ellipse(bx, by, 110, 66, 0, 0, Math.PI * 2);
     g.fill();
   }
-  // 眉
+  // 眉（やわらかく細い）
   g.strokeStyle = "#a9786a";
-  g.lineWidth = 9;
+  g.lineWidth = 8;
   g.lineCap = "round";
   for (const sx of [-1, 1]) {
-    const bx = FACE_W / 2 + sx * 235;
+    const bx = cx + sx * (sp.gap + 6);
+    const by = ey - sp.eye.h - 46;
     g.beginPath();
-    g.moveTo(bx - 70, ey - 190 + (sx < 0 ? 6 : 0));
-    g.quadraticCurveTo(bx, ey - 218, bx + 70, ey - 192);
+    g.moveTo(bx - 62, by + 8 + sx * sp.brow * -62);
+    g.quadraticCurveTo(bx, by - 18, bx + 62, by + 8 + sx * sp.brow * 62);
     g.stroke();
   }
-  eye(g, FACE_W / 2 - 235, ey, -1, closed, ["#5b3f9a", "#c177c9"]);
-  eye(g, FACE_W / 2 + 235, ey, 1, closed, ["#5b3f9a", "#c177c9"]);
+  eye(g, cx - sp.gap, ey, -1, closed, sp.eye);
+  eye(g, cx + sp.gap, ey, 1, closed, sp.eye);
   // 鼻
-  g.fillStyle = "rgba(210,130,120,0.7)";
+  g.fillStyle = "rgba(205,125,120,0.65)";
   g.beginPath();
-  g.ellipse(FACE_W / 2, ey + 128, 9, 6, 0, 0, Math.PI * 2);
+  g.ellipse(cx, ey + 150, 8, 5, 0, 0, Math.PI * 2);
   g.fill();
   // 口
   g.strokeStyle = "#b5546a";
   g.lineWidth = 8;
-  g.beginPath();
-  g.moveTo(FACE_W / 2 - 34, ey + 178);
-  g.quadraticCurveTo(FACE_W / 2 - 14, ey + 202, FACE_W / 2, ey + 182);
-  g.quadraticCurveTo(FACE_W / 2 + 14, ey + 202, FACE_W / 2 + 34, ey + 178);
-  g.stroke();
-  g.fillStyle = "rgba(255,150,160,0.8)";
-  g.beginPath();
-  g.ellipse(FACE_W / 2, ey + 200, 17, 9, 0, 0, Math.PI);
-  g.fill();
+  g.lineCap = "round";
+  const my = ey + 200;
+  if (style === "a") {
+    g.beginPath();
+    g.moveTo(cx - 30, my - 4);
+    g.quadraticCurveTo(cx - 12, my + 22, cx, my + 2);
+    g.quadraticCurveTo(cx + 12, my + 22, cx + 30, my - 4);
+    g.stroke();
+  } else if (style === "b") {
+    // ひらいたにっこり口
+    g.fillStyle = "#c5586c";
+    g.beginPath();
+    g.moveTo(cx - 34, my - 6);
+    g.quadraticCurveTo(cx, my + 4, cx + 34, my - 6);
+    g.quadraticCurveTo(cx + 22, my + 44, cx, my + 44);
+    g.quadraticCurveTo(cx - 22, my + 44, cx - 34, my - 6);
+    g.fill();
+    g.fillStyle = "#ff9fb0";
+    g.beginPath();
+    g.ellipse(cx, my + 34, 15, 8, 0, 0, Math.PI * 2);
+    g.fill();
+  } else {
+    g.beginPath();
+    g.moveTo(cx - 20, my);
+    g.quadraticCurveTo(cx, my + 18, cx + 20, my);
+    g.stroke();
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;

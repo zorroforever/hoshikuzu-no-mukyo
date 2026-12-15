@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { buildWorld, groundY } from "./world";
-import { loadHeroine, loadCat, type Character } from "./characters";
+import { loadHeroine, loadCat, DEFAULT_CAT, DEFAULT_FACE, type Character, type CatVariant, type FaceVariant } from "./characters";
 import { makeClouds, makeSky, makeStardust, HORIZON } from "./sky";
 import { makePost } from "./post";
 
@@ -54,9 +54,14 @@ const dust = makeStardust();
 scene.add(dust);
 
 // ---- キャラクター
-const heroine: Character = await loadHeroine();
-const cat: Character = await loadCat();
-const player = heroine.root;
+// 案の切り替え：?cat=a|b|c&face=a|b|c（開発中は window.__setCat('b') / __setFace('c') でも）
+const qs = new URLSearchParams(location.search);
+const pick = <T extends string>(v: string | null, ok: readonly string[], d: T): T => (v && ok.includes(v) ? (v as T) : d);
+const CATS = ["a", "b", "c"] as const;
+const FACES = ["a", "b", "c"] as const;
+let heroine: Character = await loadHeroine(pick(qs.get("face"), FACES, DEFAULT_FACE) as FaceVariant);
+let cat: Character = await loadCat(pick(qs.get("cat"), CATS, DEFAULT_CAT) as CatVariant);
+let player = heroine.root;
 player.position.set(0.9, groundY(0.9, 3.4), 3.4);
 scene.add(player);
 cat.root.position.set(-1.7, groundY(-1.7, 1.9), 1.9);
@@ -203,10 +208,69 @@ const VIEWS: Record<string, () => { pos: THREE.Vector3; look: THREE.Vector3; fov
     const p = cat.root.position;
     return { pos: p.clone().add(new THREE.Vector3(-0.1, 0.9, 2.3).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.55)), look: p.clone().add(new THREE.Vector3(0, 0.58, 0)), fov: 26 };
   },
+  // 顔の寄り：案の見比べ用
+  catface: () => {
+    const p = cat.root.position;
+    return { pos: p.clone().add(new THREE.Vector3(-0.05, 0.7, 2.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.5)), look: p.clone().add(new THREE.Vector3(0, 0.4, 0)), fov: 24 };
+  },
+  face: () => {
+    const p = player.position;
+    return { pos: p.clone().add(new THREE.Vector3(-0.9, 1.2, 2.4)), look: p.clone().add(new THREE.Vector3(0, 0.98, 0)), fov: 24 };
+  },
 };
-type W = typeof window & { __shoot: (name: string, view?: string, w?: number, h?: number) => Promise<string>; __view: (view?: string) => void; __frozen: (f: boolean) => void };
+type W = typeof window & {
+  __shoot: (name: string, view?: string, w?: number, h?: number) => Promise<string>;
+  __view: (view?: string) => void;
+  __frozen: (f: boolean) => void;
+  __setCat: (v: string) => Promise<string>;
+  __setFace: (v: string) => Promise<string>;
+  __compose: (left: string, right: string, name: string) => Promise<string>;
+};
+// 案の入れ替え（ページを読み込み直さずに見比べるための開発用）
+(window as W).__setCat = async (v) => {
+  const old = cat.root;
+  cat = await loadCat(v as CatVariant);
+  cat.root.position.copy(old.position);
+  cat.root.rotation.copy(old.rotation);
+  scene.remove(old);
+  scene.add(cat.root);
+  return "cat=" + v;
+};
+(window as W).__setFace = async (v) => {
+  const old = heroine.root;
+  heroine = await loadHeroine(v as FaceVariant);
+  player = heroine.root;
+  player.position.copy(old.position);
+  player.rotation.copy(old.rotation);
+  scene.remove(old);
+  scene.add(player);
+  return "face=" + v;
+};
+// 2 枚の撮影画像を左右に並べて 1 枚にする（直す前／直した後）
+(window as W).__compose = async (left, right, name) => {
+  const load = (u: string): Promise<HTMLImageElement> =>
+    new Promise((ok, ng) => {
+      const im = new Image();
+      im.onload = () => ok(im);
+      im.onerror = () => ng(new Error(u));
+      im.src = u;
+    });
+  const [a, b] = await Promise.all([load(left), load(right)]);
+  const c = document.createElement("canvas");
+  c.width = a.width + b.width + 12;
+  c.height = Math.max(a.height, b.height);
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(a, 0, 0);
+  g.drawImage(b, a.width + 12, 0);
+  const res = await fetch("/__save-shot?name=" + encodeURIComponent(name), { method: "POST", body: c.toDataURL("image/png") });
+  return `${name}: ${res.status}`;
+};
 (window as W).__view = (v) => {
   viewOverride = v && VIEWS[v] ? VIEWS[v]() : null;
+  // 顔の寄りでは星屑の粒がレンズの前を横切ってにじむので隠す（開発用の撮影のみ）
+  dust.visible = !(v === "face" || v === "catface");
 };
 (window as W).__frozen = (f) => (frozen = f);
 (window as W).__shoot = async (name, view, w = 1600, h = 900) => {
