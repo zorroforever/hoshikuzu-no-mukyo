@@ -23,6 +23,9 @@ signal approval_requested(task_id: String, request: Dictionary)
 ## 承認待ちでなくなった（承認の送信、開始、終了）。
 signal approval_resolved(task_id: String)
 
+## 破棄された開発の委託が、結びついたタスクの取り消しを求めた（フェーズ2-6）。
+signal commission_cancel_requested(task_id: String)
+
 const AGENTS_PATH := "res://data/agents.json"
 const BACKENDS := {
 	"mock": preload("res://autoload/agent_backends/mock_backend.gd"),
@@ -143,6 +146,13 @@ func cancel(task_id: String) -> bool:
 		backend.send({"type": "cancel", "task_id": task_id})
 		backend.stop(CANCEL_GRACE_SEC)
 	return true
+
+
+## 開発の委託の破棄から呼ばれる入口。結びついたタスクが動いていれば取り消す。
+## 取り消しを求めたこと自体は常に commission_cancel_requested で知らせる（Hub への実際の取り消しは後のフェーズで足す）。
+func cancel_commission(task_id: String) -> bool:
+	commission_cancel_requested.emit(task_id)
+	return cancel(task_id)
 
 
 func is_running(task_id: String) -> bool:

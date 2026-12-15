@@ -60,6 +60,7 @@ godot -e --path .                            # エディタで開く（F5 で実
 | WASD / 矢印キー | 移動（カメラの向き基準） |
 | E | 調べる・話す |
 | I | 所持品を開く・閉じる |
+| J | クエスト画面（進行中・履歴・破棄）を開く・閉じる |
 | Enter / Space / クリック | 会話を進める |
 | T | 近くで作業中の NPC にチャット（作業中のエージェントへの割り込み） |
 | Q / R・マウス右ドラッグ | カメラを回す |
@@ -147,6 +148,22 @@ Hub のタスクとはまだつながっていない。差し込み口は `NpcDi
 
 ヒロインは、チュートリアルを終えてから動き始める。テストランナーは既定でディレクターを止めていて、`test_world.gd` が必要なときだけ有効にし、`NpcDirector.advance(dt)` で時計を手で進める。
 
+## クエストの仕組み（フェーズ2-6）
+
+掲示板に並ぶのは3タイプだけ（定義は `data/quests.json` のテンプレート）。全タイプ合わせて同時に10件まで受けられ、10件のときは理由を出して受注を断る。受注しても掲示板は開いたままで、続けて受けられる。
+
+| タイプ | 内容 | 報酬 |
+|---|---|---|
+| 捜索 | まだ会っていないヒロイン1人につき1件。巡回エリアがヒントに出る。会って話すと達成（`NpcDirector.heroine_met`） | 10 EXP / 10 G |
+| 開発の委託 | 何度でも受けられる。受けると、巻物にまだ結びつかない「枠」ができる（巻物を渡す処理は後のフェーズ） | 100 + 消費トークン÷1000（切り捨て）EXP / 100 G |
+| 流れ星 | 同時に1件。受けている間、屋外のエリアを移るたびに確率 `chance`（既定 0.2）で移動先に星が落ちる。E で拾うと達成。エリアを出ると星は消える | 1000 EXP / 1000 G |
+
+- 委託の報酬の式は `QuestManager.commission_rewards(tokens)` の1か所だけ。後のタスクが使う入口は `find_open_commission` / `bind_commission(task_id, heroine_id)` / `complete_commission(task_id, tokens)` / `append_log` / `set_log`。
+- 破棄はクエスト画面（J）の「進行中」から、確認のうえで行う。巻物と結びついた委託は `AgentBridge.cancel_commission(task_id)` を呼ぶ（Hub への実際の取り消しは後のフェーズ）。
+- 進行中と履歴（既定で新しい100件）はセーブ v5 に保存する。v4 以前のセーブは空の状態で読み込む。
+- 委託の詳細には対話ログ（時刻・話者・種類・本文）を出す。保存先と画面は用意済みで、中身は後のフェーズで入る。
+- フェーズ1の掲示板クエスト（街灯など）と Hub 設定のクエストは掲示板から外した。タスク連動の仕組みはテストのために残してあり、`tests/fixtures/legacy_quests.json` を `QuestManager.load_fixtures()` で読み込んで使う。ソラとコハクは町の住人として待機のセリフだけを持つ。
+
 ## ディレクトリ構成
 
 ```text
@@ -156,7 +173,7 @@ assets/theme/            既定テーマ（同梱フォントを指定）
 autoload/                EventBus / GameState / SceneRouter / HubClient / AgentBridge / QuestManager / Items / NpcDirector
 autoload/area_graph.gd   エリアグラフ（経路探索）　autoload/interaction_queue.gd  ヒロインからの話しかけの順番
 autoload/agent_backends/ agent_backend.gd（共通インターフェース）/ mock_backend.gd / process_backend.gd
-data/quests.json         クエスト定義（担当 NPC・エージェント・報酬・ステップ）
+data/quests.json         掲示板のクエストのテンプレート（捜索・開発の委託・流れ星、同時件数、流れ星の確率）
 data/agents.json         エージェント定義（backend: "mock" | "process" | "hub"）
 data/items.json          道具の定義と道具屋の品ぞろえ
 data/area_graph.json     エリア間の辺（出口名・到着スポーン・画面外の移動秒数）とぶらぶら歩く範囲
@@ -164,9 +181,11 @@ data/heroines.json       ヒロイン4人の見た目・巡回エリア・作業
 scenes/main.tscn         エリアのコンテナ＋プレイヤー＋UI
 scenes/areas/            home_interior / home_exterior / town / forest / pond / waterfall / snow_mountain
 scenes/characters/       player / black_cat / worker_npc / shopkeeper / heroine_actor（見た目は chibi_builder.gd で組み立て）
-scenes/ui/               hud / dialogue_box / name_input / quest_board / chat_input / approval_dialog / shop_ui / inventory_ui / scroll_writer
+scenes/effects/          shooting_star（流れ星）
+scenes/ui/               hud / dialogue_box / name_input / quest_board / quest_log / chat_input / approval_dialog / shop_ui / inventory_ui / scroll_writer
 tools/mock_agent.py      プロトコルを話すモックエージェント
 tools/check.sh           受け入れゲート
+tests/fixtures/          タスク連動の従来クエスト（legacy_quests.json）
 tests/                   ヘッドレステスト（ランナーは tests/run_tests.tscn）
 docs/agent-protocol.md   イベントプロトコルの仕様
 ```
@@ -186,6 +205,7 @@ GODOT=/path/to/godot bash tools/check.sh
 3. 全 `.gd` / `.tscn` の読み込み（`--import` は参照されていないスクリプトのパースエラーを報告しないため）
 4. ヘッドレステスト：レベルアップ、セーブ／ロード、名前のバリデーション、外部プロセスでのタスク実行・割り込み・キャンセル・異常終了、入力を模擬して階段を降りる物理テスト、`main.tscn` から最初の起動でクエスト完了まで進める通しテスト、自宅の机・道具屋・所持品・巻物（書く／帰還）・目覚めの演出・セーブ v1/v2 からの移行（`tests/test_items.gd`）
    さらに `tests/test_world.gd`：経路探索、画面外の移動が時刻どおりに着くこと、ヒロインの出入り、TO_PLAYER の追跡（エリア移動・帰還の巻物）、話しかけの順番、`desired()` の表、保存と読み込み、出会い、物理込みで歩いてきて話しかける動き、全エリアの行き来
+   さらに `tests/test_quests.gd`：10件の上限と拒否、破棄と委託の取り消し、捜索（受注→会う→報酬）、委託の枠と報酬の式（トークンの端数）、対話ログ、履歴の保存と上限、v4 からの移行、流れ星（乱数固定での再現・拾う・エリアを出ると消える・同時に1個）、クエスト画面、捜索と流れ星の通し
 6. `main.tscn` を 600 フレーム動かすスモークテスト
 
 Godot はスクリプトエラーがあっても exit 0 で終わることがあるため、`check.sh` は各ステップの出力も検査する。テストを1つだけ動かすには：
@@ -205,6 +225,8 @@ godot --headless --path . res://tests/run_tests.tscn -- --only=test_e2e
 
 ## 既知の制限
 
+- 流れ星の演出（尾を引いて落ちる・着地の光・クエスト画面と掲示板の配置）は、ヘッドレスのテストでしか確認していない。
+- 開発の委託は枠を作るところまで。巻物を渡す処理、トークン数の取得、Hub の取り消し、対話ログの中身は後のフェーズ。
 - ヒロインの歩きは、ナビメッシュではなく壁への当たりを避けるステアリング。入り組んだ地形では詰まって、数秒後に目的地へ飛ぶことがある。4エリア・ヒロインの見た目は表示環境で未確認（ヘッドレスのテストのみ）。
 - 見た目（キャラクターの造形・UI の配置・フォントの表示・カメラ）は表示環境でまだ確認していない。
 - 日本語 IME での名前入力は、Godot の `LineEdit` 標準の対応に任せており、実機では未確認。

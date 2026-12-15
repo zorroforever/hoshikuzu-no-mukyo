@@ -40,6 +40,7 @@ func _ready() -> void:
 	QuestManager.quest_started.connect(func(_q: String, _t: String) -> void: _refresh_tasks())
 	QuestManager.quest_progress.connect(func(_q: String, _p: float, _s: String) -> void: _refresh_tasks())
 	QuestManager.quest_finished.connect(func(_q: String, _s: String, _m: String, _r: Dictionary) -> void: _refresh_tasks())
+	QuestManager.quests_changed.connect(_refresh_tasks)
 	_refresh_stats()
 	_refresh_tasks()
 
@@ -119,7 +120,7 @@ func _build_bottom() -> void:
 	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_log)
 
-	var help := UIStyle.label("WASD/矢印：移動　E：調べる・話す　I：所持品　T：チャット　Q/R・右ドラッグ：カメラ　Esc：閉じる　F9：最初から", 14, Color.WHITE)
+	var help := UIStyle.label("WASD/矢印：移動　E：調べる・話す　I：所持品　J：クエスト　T：チャット　Q/R・右ドラッグ：カメラ　Esc：閉じる　F9：最初から", 14, Color.WHITE)
 	help.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	help.add_theme_constant_override("outline_size", 5)
 	help.anchor_top = 1.0
@@ -188,7 +189,8 @@ func _refresh_tasks() -> void:
 	for c in _tasks_box.get_children():
 		c.queue_free()
 	var ids := QuestManager.get_active_quest_ids()
-	_tasks_panel.visible = not ids.is_empty()
+	var mine := QuestManager.get_active_quests()
+	_tasks_panel.visible = not ids.is_empty() or not mine.is_empty()
 	for qid in ids:
 		var q := QuestManager.get_quest(qid)
 		var t := QuestManager.get_progress(qid)
@@ -201,6 +203,9 @@ func _refresh_tasks() -> void:
 		_tasks_box.add_child(bar)
 		var s := UIStyle.label("▶ %s %d%%" % [t.get("step", "準備中"), int(t.get("pct", 0))], 14, Color(0.3, 0.45, 0.7))
 		_tasks_box.add_child(s)
+	# 掲示板で受けたクエスト（捜索・委託・流れ星）
+	for q in mine:
+		_tasks_box.add_child(UIStyle.label("【%s】%s　%s" % [QuestManager.type_label(str(q.type)), q.title, QuestManager.state_label(q)], 15, Color(0.3, 0.3, 0.45)))
 
 
 ## HUD に出ている進行中タスクの行（テスト用）。

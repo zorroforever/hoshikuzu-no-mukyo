@@ -77,10 +77,10 @@ func _hub_restart_sim() -> void:
 	GameState.load_game()
 
 
-func test_welcome_puts_hub_quests_on_board() -> void:
+func test_welcome_registers_hub_quests() -> void:
 	if skipped:
 		return
-	var ids: Array = QuestManager.quests.map(func(q: Dictionary) -> String: return q.id)
+	var ids: Array = QuestManager.task_quests.map(func(q: Dictionary) -> String: return q.id)
 	for id in ["hub:hub_quick", "hub:hub_approve", "hub:hub_slow", "q_street_lamp", "q_board_mojibake"]:
 		check(id in ids, "一覧に %s がある" % id)
 	var q := QuestManager.get_quest("hub:hub_approve")
@@ -91,7 +91,7 @@ func test_welcome_puts_hub_quests_on_board() -> void:
 	var board: Control = main.ui.quest_board
 	board.open()
 	var listed: Array = board.get_listed_quest_ids()
-	check("hub:hub_quick" in listed and "q_street_lamp" in listed, "掲示板に Hub のクエストと組み込みのクエストが並ぶ")
+	check(not ("hub:hub_quick" in listed) and not ("q_street_lamp" in listed) and "commission" in listed, "掲示板には新しい3タイプだけが並び、Hub のクエストは並ばない: %s" % str(listed))
 	board.close_board()
 	check("接続中" in main.ui.hud.get_hub_text(), "HUD に Hub の状態: %s" % main.ui.hud.get_hub_text())
 
@@ -327,12 +327,12 @@ func test_no_hub_game_still_works() -> void:
 	check_eq(main.ui.hud.get_hub_text(), HubClient.status_text(), "HUD に Hub の状態が出ている")
 	check("未接続" in HubClient.state_text(HubClient.State.DISCONNECTED), "未接続の表示")
 	check("Hub：接続中" != main.ui.hud.get_hub_text(), "接続中とは出ない: %s" % main.ui.hud.get_hub_text())
-	check("hub:hub_quick" in QuestManager.quests.map(func(q: Dictionary) -> String: return q.id), "最後に受け取った一覧は残る")
+	check("hub:hub_quick" in QuestManager.task_quests.map(func(q: Dictionary) -> String: return q.id), "最後に受け取った一覧は残る")
 	check(QuestManager.can_accept("hub:hub_quick") != "", "でも受注できない（理由つき）")
 	check_eq(QuestManager.accept("hub:hub_quick"), "", "受注は失敗する")
 	# 最初から Hub が無い：Hub のクエストは一覧に出ない
 	QuestManager.clear_hub_quests()
-	check(not ("hub:hub_quick" in QuestManager.quests.map(func(q: Dictionary) -> String: return q.id)), "Hub のクエストは出ない")
+	check(not ("hub:hub_quick" in QuestManager.task_quests.map(func(q: Dictionary) -> String: return q.id)), "Hub のクエストは出ない")
 	check(QuestManager.can_accept("hub:hub_quick") != "", "受注できない")
 	check_eq(QuestManager.accept("hub:hub_quick"), "", "受注は失敗する")
 	# 組み込みのクエストは全部遊べる

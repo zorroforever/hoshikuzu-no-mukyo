@@ -83,7 +83,7 @@ func test_inventory_save_and_load() -> void:
 	check_eq(s.get("task_id", ""), "t1-2-abc", "完成した巻物の task_id が戻る")
 	check_eq(s.get("item_id", ""), "result_scroll", "完成した巻物も同じ仕組みで持てる")
 	check_eq(s.get("extra", {}), {"k": "v"}, "知らないキーもそのまま戻る")
-	check_eq(int(read_save(GameState.save_path).get("schema_version", -1)), 4, "保存形式は v4")
+	check_eq(int(read_save(GameState.save_path).get("schema_version", -1)), 5, "保存形式は v5")
 
 
 func test_inventory_stack_rules() -> void:
@@ -107,7 +107,7 @@ func test_migration_v1_and_v2_to_v3() -> void:
 	check_eq(GameState.scrolls.size(), 0, "v1 の巻物は空")
 	GameState.add_item("brush_ink", 2)
 	GameState.save_game()
-	check_eq(int(read_save(GameState.save_path).get("schema_version", -1)), 4, "保存すると v4")
+	check_eq(int(read_save(GameState.save_path).get("schema_version", -1)), 5, "保存すると v5")
 	# v2（rewarded_tasks あり）
 	f = FileAccess.open(GameState.save_path, FileAccess.WRITE)
 	f.store_string('{"schema_version": 2, "player_name": "ミナ", "level": 2, "gold": 7, "flags": {}, "rewarded_tasks": ["t-1", "t-2"]}')
@@ -641,7 +641,7 @@ func test_full_flow_wakeup_to_return_scroll() -> void:
 
 	# 8. 全部セーブされている
 	var saved := read_save(GameState.save_path)
-	check_eq(int(saved.get("schema_version", -1)), 4, "v4 で保存")
+	check_eq(int(saved.get("schema_version", -1)), 5, "v5 で保存")
 	check_eq(int(saved.get("gold", -1)), 86, "所持金が保存されている")
 	check_eq((saved.get("scrolls", []) as Array).size(), 1, "依頼の巻物が保存されている")
 	GameState.load_game()

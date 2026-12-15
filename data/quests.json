@@ -1,52 +1,25 @@
-[
-  {
-    "id": "q_street_lamp",
-    "title": "街灯が点かない不具合",
-    "description": "広場の街灯が夜になっても点かない。配線（コード）を調べて直してほしい。",
-    "agent_id": "mock_process",
-    "worker_npc": "sora",
-    "rewards": {"exp": 120, "gold": 50},
-    "params": {
-      "step_seconds": 3.5,
-      "steps": [
-        {"name": "リポジトリを読む", "say": "街灯のコードはどこかな…リポジトリを読んでみるね。"},
-        {"name": "計画を立てる", "say": "タイマーの判定が逆みたい。直し方を考えよう。"},
-        {"name": "実装", "say": "カタカタ…条件式を直してるところ！"},
-        {"name": "テスト", "say": "夜を再現してテスト中。点くかな…？"}
-      ]
+{
+  "max_active": 10,
+  "history_max": 100,
+  "templates": [
+    {
+      "type": "search",
+      "title": "%sを探して",
+      "description": "まだ会ったことのない子がこの世界のどこかにいる。見つけて、声をかけてみよう。",
+      "rewards": {"exp": 10, "gold": 10}
+    },
+    {
+      "type": "commission",
+      "title": "開発の委託",
+      "description": "依頼の巻物を書いて、ヒロインに渡す枠を確保する。何度でも受けられる。",
+      "rewards": {"base_exp": 100, "tokens_per_exp": 1000, "gold": 100}
+    },
+    {
+      "type": "star",
+      "title": "流れ星を拾う",
+      "description": "受けている間、エリアを移ると流れ星が落ちることがある。落ちた星を拾おう。同時に受けられるのは1件。",
+      "rewards": {"exp": 1000, "gold": 1000},
+      "chance": 0.2
     }
-  },
-  {
-    "id": "q_board_mojibake",
-    "title": "掲示板の文字化け",
-    "description": "掲示板の一部の貼り紙が文字化けしている。読めるようにしてほしい。",
-    "agent_id": "mock_process",
-    "worker_npc": "kohaku",
-    "rewards": {"exp": 80, "gold": 30},
-    "params": {
-      "step_seconds": 3.0,
-      "steps": [
-        {"name": "リポジトリを読む", "say": "化けてる貼り紙の元データを探すよ。"},
-        {"name": "計画を立てる", "say": "文字コードの扱いがあやしいね。"},
-        {"name": "実装", "say": "UTF-8 で読むように書き換え中…"},
-        {"name": "テスト", "say": "全部の貼り紙を読み直して確認してる！"}
-      ]
-    }
-  },
-  {
-    "id": "q_warehouse_count",
-    "title": "倉庫の在庫チェック",
-    "description": "パン屋の倉庫の小麦粉の数を数えて、帳簿と合っているか確かめてほしい。（エンジン内モック）",
-    "agent_id": "mock_inline",
-    "worker_npc": "kohaku",
-    "rewards": {"exp": 40, "gold": 20},
-    "params": {
-      "step_seconds": 2.5,
-      "steps": [
-        {"name": "帳簿を読む", "say": "まずは帳簿を確認するね。"},
-        {"name": "数える", "say": "いち、に、さん…小麦粉の袋を数えてる！"},
-        {"name": "突き合わせ", "say": "帳簿と実物を突き合わせ中。"}
-      ]
-    }
-  }
-]
+  ]
+}

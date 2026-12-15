@@ -11,6 +11,7 @@ const TEST_FILES := [
 	"res://tests/test_items.gd",
 	"res://tests/test_hub.gd",
 	"res://tests/test_world.gd",
+	"res://tests/test_quests.gd",
 ]
 const TEST_SAVE := "user://test_save.json"
 const TEST_TIMEOUT_SEC := 90.0
@@ -93,6 +94,9 @@ func _reset_world() -> void:
 	NpcDirector.auto_advance = true
 	NpcDirector.auto_finish = true
 	NpcDirector.time_scale = 1.0
+	QuestManager.load_templates()
+	QuestManager.load_fixtures()   # タスク連動の従来クエスト（掲示板には出ない）
+	QuestManager.seed_random(12345)
 	QuestManager.clear_hub_quests()
 	for a in ["move_forward", "move_back", "move_left", "move_right"]:
 		Input.action_release(a)

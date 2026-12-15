@@ -24,8 +24,8 @@ func _done(qid: String) -> bool:
 
 
 func test_quests_loaded() -> void:
-	check(QuestManager.quests.size() >= 3, "data/quests.json を読める")
-	for q in QuestManager.quests:
+	check(QuestManager.task_quests.size() >= 3, "data/quests.json を読める")
+	for q in QuestManager.task_quests:
 		for key in ["id", "title", "description", "agent_id", "worker_npc", "rewards", "params"]:
 			check(q.has(key), "%s に %s がある" % [q.get("id"), key])
 		check(AgentBridge.agents.has(str(q.agent_id)), "%s の agent_id が agents.json にある" % q.id)

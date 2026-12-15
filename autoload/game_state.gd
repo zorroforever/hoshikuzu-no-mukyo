@@ -29,7 +29,7 @@ signal inventory_changed
 ## セーブの読み込み・初期化でワールド状態（npcs / world_time）が入れ替わった。NpcDirector が受け取る。
 signal world_loaded
 
-const SCHEMA_VERSION := 4
+const SCHEMA_VERSION := 5
 const DEFAULT_SAVE_PATH := "user://save.json"
 const NAME_MAX_LENGTH := 12
 const MAX_LEVEL := 99
@@ -41,6 +41,9 @@ const MAX_STACK := 99
 const MAX_SCROLLS := 200
 ## 保存する NpcRecord の数の上限。
 const MAX_NPCS := 32
+## 保存する進行中クエスト・履歴の件数の上限（受注の上限そのものは data/quests.json の max_active）。
+const MAX_SAVED_QUESTS := 50
+const MAX_SAVED_HISTORY := 500
 
 var save_path: String = DEFAULT_SAVE_PATH
 var player_name: String = ""
@@ -53,6 +56,9 @@ var items: Dictionary = {}                 # item_id -> 個数（重ねて持つ
 var scrolls: Array[Dictionary] = []        # 1つずつ中身をもつ巻物
 var npcs: Dictionary = {}                  # npc_id -> NpcRecord（辞書）
 var world_time: float = 0.0                # ワールド時計（秒）
+var quests: Array[Dictionary] = []         # 進行中のクエスト（掲示板で受注したもの。中身は QuestManager が決める）
+var quest_history: Array[Dictionary] = []  # 終わったクエスト（達成・破棄。新しいものが後ろ）
+var quest_seq: int = 0                     # クエスト id の連番
 
 
 func _ready() -> void:
@@ -260,6 +266,23 @@ func _load_scrolls(raw: Variant) -> void:
 			scrolls.append(s)
 
 
+## セーブから読んだクエストの一覧を整える（辞書で id と type を持つものだけ残す。id の重複は後ろを捨てる）。
+func _load_quest_list(raw: Variant, limit: int, seen: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not (raw is Array):
+		return out
+	for e in raw:
+		if not (e is Dictionary):
+			continue
+		var q: Dictionary = (e as Dictionary).duplicate(true)
+		var qid := str(q.get("id", ""))
+		if qid == "" or str(q.get("type", "")) == "" or seen.has(qid) or out.size() >= limit:
+			continue
+		seen[qid] = true
+		out.append(q)
+	return out
+
+
 ## セーブから読んだ NpcRecord を整える（辞書以外は捨てる。中身は NpcDirector が正規化する）。
 func _load_npcs(raw: Variant) -> void:
 	npcs = {}
@@ -285,6 +308,9 @@ func to_dict() -> Dictionary:
 		"scrolls": scrolls.duplicate(true),
 		"npcs": npcs.duplicate(true),
 		"world_time": world_time,
+		"quests": quests.duplicate(true),
+		"quest_history": quest_history.duplicate(true),
+		"quest_seq": quest_seq,
 	}
 
 
@@ -306,6 +332,15 @@ func from_dict(d: Dictionary) -> void:
 	_load_npcs(d.get("npcs", {}))
 	var wt: Variant = d.get("world_time", 0.0)
 	world_time = maxf(float(wt), 0.0) if (wt is int or wt is float) else 0.0
+	var seen := {}
+	quests = _load_quest_list(d.get("quests", []), MAX_SAVED_QUESTS, seen)
+	quest_history = _load_quest_list(d.get("quest_history", []), MAX_SAVED_HISTORY, seen)
+	var seq := maxi(int(d.get("quest_seq", 0)), 0)
+	for q in quests + quest_history:
+		var qid := str(q.id)
+		if qid.begins_with("q") and qid.substr(1).is_valid_int():
+			seq = maxi(seq, int(qid.substr(1)))
+	quest_seq = seq
 	stats_changed.emit()
 	inventory_changed.emit()
 	name_changed.emit(player_name)
@@ -347,6 +382,14 @@ func _migrate_step(from_version: int, d: Dictionary) -> Dictionary:
 				d["npcs"] = {}
 			if not d.has("world_time"):
 				d["world_time"] = 0.0
+		4:
+			# v4 → v5: 掲示板のクエスト（進行中と履歴）を足す。以前のクエストは進行状況を保存していないので空から始める。
+			if not d.has("quests"):
+				d["quests"] = []
+			if not d.has("quest_history"):
+				d["quest_history"] = []
+			if not d.has("quest_seq"):
+				d["quest_seq"] = 0
 		_:
 			push_warning("[GameState] 未知の版からの移行です: %d" % from_version)
 	return d
@@ -396,6 +439,9 @@ func reset_state() -> void:
 	scrolls = []
 	npcs = {}
 	world_time = 0.0
+	quests = []
+	quest_history = []
+	quest_seq = 0
 	stats_changed.emit()
 	inventory_changed.emit()
 	name_changed.emit(player_name)

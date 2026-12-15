@@ -503,7 +503,7 @@ func test_save_schema_v3_migrates_to_v4() -> void:
 	check_eq(GameState.level, 2, "古い保存の中身は残る")
 	check(GameState.npcs.is_empty(), "v3 には npcs が無いので空")
 	check_eq(GameState.world_time, 0.0, "ワールド時計は0")
-	check_eq(int(GameState.to_dict().schema_version), 4, "書き出しは v4")
+	check_eq(int(GameState.to_dict().schema_version), 5, "書き出しは v5")
 
 
 # ---------------------------------------------------------------- 会話・出会い
