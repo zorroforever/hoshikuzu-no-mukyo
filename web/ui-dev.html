@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>星屑夢境 UI 開発ページ</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      body {
+        background: radial-gradient(ellipse at 30% 20%, #fff0f6 0, transparent 55%), radial-gradient(ellipse at 80% 70%, #cfe9ff 0, transparent 55%), linear-gradient(160deg, #e9dff5, #c9b9ec);
+        font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      }
+      #dev { position: fixed; left: 18px; bottom: 14px; z-index: 100; display: flex; flex-wrap: wrap; gap: 6px; max-width: 760px; font-size: 12px; }
+      #dev button { font-size: 12px; padding: 3px 9px; border-radius: 8px; border: 1px solid #8a76b5; background: #fff; cursor: pointer; }
+      #dev .st { width: 100%; color: #4b3f66; }
+    </style>
+  </head>
+  <body>
+    <div id="dev"></div>
+    <script type="module" src="/src/ui/dev.ts"></script>
+  </body>
+</html>
