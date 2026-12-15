@@ -379,3 +379,28 @@ Hub が無くてもゲームはそのまま遊べる（組み込みのモック�
   ```
 - Hub を使わないときは `-- --no-hub`。切れたときは 1 秒から最大 15 秒の間隔で再接続する（ゲームは止まらない）。
 - セキュリティ：Hub への接続は `127.0.0.1` だけ。token はログにもトーストにも出さない。
+
+## 見た目（パステル・ファンタジー調）
+
+`scenes/effects/visual_atmosphere_setup.gd` が、起動時に `scenes/main.gd` の `_ready` から一括で当てます（autoload ではありません）。
+
+| 項目 | 内容 |
+| --- | --- |
+| 環境 | Filmic トーンマップ（white 3.0）、淡い空色〜クリームピンクの空、空由来のアンビエント（sky contribution 0.7） |
+| ポスト | Glow（intensity 0.4 / bloom 0.15）、地平線になじむ淡い Fog |
+| 光 | Sun `#FFF6E5`、影のぼかし 2.5 |
+| カメラ | `CameraAttributesPractical`。プレイヤーとの距離に焦点を合わせ、手前と奥だけを軽くぼかす |
+| 星屑 | プレイヤーの子に `GPUParticles3D`（淡い金色→水色、`Stardust`） |
+| トゥーン | `shaders/cute_toon.gdshader`。`ChibiBuilder.mat()` が ShaderMaterial で配る。サングラスのレンズだけ艶を残す |
+
+エリアごとの上書きは `PRESETS`（室内は霧を薄く、雪山は露出を下げて白飛びを避ける）です。
+
+### Godot エディタで試す・調整する
+
+1. プロジェクトを開き、`scenes/main.tscn` を実行（F5）する。セットアップは実行時にコードで当たるので、シーン側の変更は要りません。
+2. 色や強さは `visual_atmosphere_setup.gd` の `apply_environment` / `apply_sun` / `make_stardust`、`BASE` / `PRESETS` を編集する。
+3. トゥーンの影の柔らかさ・リムの色は、`cute_toon.gdshader` のユニフォーム（`ramp_softness`、`rim_color`、`rim_strength` など）を既定値で変えるか、`ChibiBuilder.mat()` で `set_shader_parameter` する。
+4. テクスチャを貼るときは、マテリアルの `albedo_texture` に画像を入れる。
+5. Glow が弱いときは `glow_hdr_threshold`（既定 0.9）を下げる。
+
+> シェーダーと見た目は、サーバー（ヘッドレス・ダミーレンダラー）では描画もコンパイルも確かめていません。初回はエディタの「シェーダー」エラー表示と見た目を確認してください。

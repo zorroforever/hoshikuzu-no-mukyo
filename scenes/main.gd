@@ -8,14 +8,20 @@ extends Node3D
 ##   --fast-agents  エージェントのタスクを高速で進める（デバッグ用）
 ## デバッグキー: F9 = セーブを消して最初から
 
+const VisualAtmosphereSetup := preload("res://scenes/effects/visual_atmosphere_setup.gd")
+
 @onready var area_container: Node3D = $World/AreaContainer
 @onready var player: CharacterBody3D = $World/Player
 @onready var ui: CanvasLayer = $UI
 
 var started := false
+var atmosphere: Node
 
 
 func _ready() -> void:
+	atmosphere = VisualAtmosphereSetup.new()
+	add_child(atmosphere)
+	atmosphere.setup(self)
 	SceneRouter.register(area_container, player)
 	if not ("--no-auto-start" in OS.get_cmdline_user_args()):
 		start_game()

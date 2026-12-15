@@ -5,14 +5,21 @@ extends RefCounted
 const SKIN := Color(1.0, 0.87, 0.78)
 
 
-static func mat(color: Color, toon := true, rough := 0.85, metal := 0.0) -> StandardMaterial3D:
+const TOON_SHADER := preload("res://shaders/cute_toon.gdshader")
+
+
+## toon=true: cute_toon の ShaderMaterial（テカリなし・やわらかい影・淡いリムライト）。
+## toon=false: 艶を残す StandardMaterial3D（黒猫のサングラスのレンズなど）。
+static func mat(color: Color, toon := true, rough := 0.85, metal := 0.0) -> Material:
+	if toon:
+		var sm := ShaderMaterial.new()
+		sm.shader = TOON_SHADER
+		sm.set_shader_parameter("albedo", color)
+		return sm
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
 	m.roughness = rough
 	m.metallic = metal
-	if toon:
-		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-		m.specular_mode = BaseMaterial3D.SPECULAR_TOON
 	return m
 
 
@@ -201,7 +208,11 @@ static func build_black_cat() -> Node3D:
 	for sx in [-1.0, 1.0]:
 		var lens := MeshInstance3D.new()
 		lens.mesh = cylinder(0.052, 0.052, 0.015)
-		lens.material_override = mat(Color(0.02, 0.02, 0.03), false, 0.08, 0.6)
+		var lens_mat := mat(Color(0.02, 0.02, 0.03), false, 0.08, 0.6) as StandardMaterial3D
+		lens_mat.emission_enabled = true   # Glow でふんわり光る反射
+		lens_mat.emission = Color(0.55, 0.75, 1.0)
+		lens_mat.emission_energy_multiplier = 0.35
+		lens.material_override = lens_mat
 		lens.position = Vector3(0.062 * sx, 0, -0.008)
 		lens.rotation_degrees = Vector3(90, 0, 0)
 		lens.name = "Lens"

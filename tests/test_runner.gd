@@ -13,6 +13,7 @@ const TEST_FILES := [
 	"res://tests/test_world.gd",
 	"res://tests/test_quests.gd",
 	"res://tests/test_commission.gd",
+	"res://tests/test_visual.gd",
 ]
 const TEST_SAVE := "user://test_save.json"
 const TEST_TIMEOUT_SEC := 90.0

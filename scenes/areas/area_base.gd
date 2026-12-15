@@ -62,7 +62,7 @@ func get_exit_position(exit_name: String) -> Vector3:
 
 # ---------------------------------------------------------------- 組み立て用
 
-func mat(color: Color) -> StandardMaterial3D:
+func mat(color: Color) -> Material:
 	var key := color.to_html()
 	if not _mat_cache.has(key):
 		_mat_cache[key] = ChibiBuilder.mat(color)
