@@ -8,6 +8,7 @@ const TEST_FILES := [
 	"res://tests/test_quest_flow.gd",
 	"res://tests/test_physics_walk.gd",
 	"res://tests/test_e2e_main.gd",
+	"res://tests/test_items.gd",
 	"res://tests/test_hub.gd",
 ]
 const TEST_SAVE := "user://test_save.json"

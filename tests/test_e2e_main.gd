@@ -10,6 +10,7 @@ var shown_lines: Array[String] = []
 
 func before_each() -> void:
 	shown_lines.clear()
+	GameState.set_flag("wakeup_seen", true)   # 目覚めの演出は専用のテスト（test_items.gd）で見る
 	main = MainScene.instantiate()
 	tree().root.add_child(main)
 	main.ui.dialogue.line_shown.connect(func(_i: int, t: String) -> void: shown_lines.append(t))

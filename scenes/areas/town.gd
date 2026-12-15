@@ -3,6 +3,10 @@ extends "res://scenes/areas/area_base.gd"
 
 const WorkerScene := preload("res://scenes/characters/worker_npc.tscn")
 const NoticeBoard := preload("res://scenes/areas/notice_board.gd")
+const Shopkeeper := preload("res://scenes/characters/shopkeeper.gd")
+
+## 道具屋の屋台の中心（広場の西。カウンターは東＝広場側）。
+const SHOP_POS := Vector3(-9.7, 0, 1.5)
 
 ## 作業NPCの配置：待機位置・向き・作業机
 const WORKERS := {
@@ -11,6 +15,7 @@ const WORKERS := {
 }
 
 var board: Node3D
+var shopkeeper: Node3D
 var workers: Dictionary = {}
 
 
@@ -53,6 +58,8 @@ func _build() -> void:
 	board.position = Vector3(0, 0, -5)
 	add_child(board)
 
+	_build_shop()
+
 	# 作業机と作業NPC
 	for id in WORKERS:
 		var w: Dictionary = WORKERS[id]
@@ -70,6 +77,44 @@ func _build() -> void:
 	add_exit("HomeExit", Vector3(4.0, 2.0, 1.0), Vector3(0, 1.0, 15.6), "home_exterior", "from_town")
 	add_label("← 家へ", Vector3(0, 2.2, 14.5), 56)
 	add_spawn("from_home", Vector3(0, 0.05, 12.0), 0.0)
+
+
+## 道具屋の屋台：カウンターの向こうに店主、背後に棚、上に縞の庇。
+func _build_shop() -> void:
+	var c := SHOP_POS
+	var wood := Color(0.62, 0.44, 0.28)
+	var wood_dark := Color(0.5, 0.34, 0.22)
+	add_box(Vector3(0.9, 1.0, 3.2), c + Vector3(1.3, 0.5, 0), wood, Vector3.ZERO, "ShopCounter")
+	add_visual_box(Vector3(1.1, 0.08, 3.4), c + Vector3(1.3, 1.04, 0), Color(0.85, 0.7, 0.5))
+	# 背面と両脇の壁、棚
+	add_box(Vector3(0.2, 2.4, 3.6), c + Vector3(-1.5, 1.2, 0), wood_dark)
+	for z in [-1.7, 1.7]:
+		add_box(Vector3(2.9, 2.4, 0.2), c + Vector3(-0.05, 1.2, z), wood_dark)
+	for i in 3:
+		add_visual_box(Vector3(0.35, 0.06, 3.2), c + Vector3(-1.3, 0.7 + i * 0.6, 0), wood)
+	var goods := [Color(0.97, 0.94, 0.85), Color(0.35, 0.3, 0.3), Color(0.8, 0.3, 0.3), Color(0.3, 0.5, 0.78), Color(0.95, 0.8, 0.3)]
+	for i in 3:
+		for j in 5:
+			var col: Color = goods[(i + j) % goods.size()]
+			add_mesh(ChibiBuilder.cylinder(0.07, 0.07, 0.3), c + Vector3(-1.3, 0.87 + i * 0.6, -1.2 + j * 0.6), col, Vector3(90, 0, 0))
+	# カウンターの上：巻物と筆立て
+	for k in 3:
+		add_mesh(ChibiBuilder.cylinder(0.06, 0.06, 0.5), c + Vector3(1.3, 1.16, -1.0 + k * 0.28), Color(0.97, 0.94, 0.85), Vector3(90, 0, 0))
+	add_mesh(ChibiBuilder.cylinder(0.1, 0.1, 0.16), c + Vector3(1.3, 1.16, 1.0), Color(0.3, 0.3, 0.38))
+	add_mesh(ChibiBuilder.cylinder(0.012, 0.012, 0.3), c + Vector3(1.28, 1.35, 1.0), Color(0.55, 0.35, 0.2), Vector3(0, 0, 8))
+	# 柱と縞の庇（見た目のみ）
+	for z in [-1.7, 1.7]:
+		add_box(Vector3(0.14, 2.5, 0.14), c + Vector3(1.8, 1.25, z), wood_dark)
+	for i in 6:
+		var stripe := Color(0.9, 0.35, 0.3) if i % 2 == 0 else Color(1.0, 0.96, 0.88)
+		add_visual_box(Vector3(0.6, 0.1, 3.8), c + Vector3(-1.1 + i * 0.6, 2.55 - i * 0.03, 0), stripe, Vector3(0, 0, -6))
+	add_label("道具屋 ぬくもり堂", c + Vector3(1.3, 3.2, 0), 48)
+
+	shopkeeper = Shopkeeper.new()
+	shopkeeper.name = "Shopkeeper"
+	shopkeeper.position = c + Vector3(0.0, 0, 0)
+	shopkeeper.set_facing(deg_to_rad(-90.0))   # 広場（東）を向く
+	add_child(shopkeeper)
 
 
 func _add_house(pos: Vector3, size: Vector3, wall: Color, roof: Color, sign_text: String) -> void:

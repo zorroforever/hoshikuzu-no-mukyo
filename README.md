@@ -59,6 +59,7 @@ godot -e --path .                            # エディタで開く（F5 で実
 |---|---|
 | WASD / 矢印キー | 移動（カメラの向き基準） |
 | E | 調べる・話す |
+| I | 所持品を開く・閉じる |
 | Enter / Space / クリック | 会話を進める |
 | T | 近くで作業中の NPC にチャット（作業中のエージェントへの割り込み） |
 | Q / R・マウス右ドラッグ | カメラを回す |
@@ -119,14 +120,15 @@ flowchart LR
 project.godot            プロジェクト設定（autoload・入力・既定テーマ）
 assets/fonts/            M PLUS Rounded 1c（Regular / Bold）と OFL.txt
 assets/theme/            既定テーマ（同梱フォントを指定）
-autoload/                EventBus / GameState / SceneRouter / AgentBridge / QuestManager
+autoload/                EventBus / GameState / SceneRouter / HubClient / AgentBridge / QuestManager / Items
 autoload/agent_backends/ agent_backend.gd（共通インターフェース）/ mock_backend.gd / process_backend.gd
 data/quests.json         クエスト定義（担当 NPC・エージェント・報酬・ステップ）
-data/agents.json         エージェント定義（backend: "mock" | "process"）
+data/agents.json         エージェント定義（backend: "mock" | "process" | "hub"）
+data/items.json          道具の定義と道具屋の品ぞろえ
 scenes/main.tscn         エリアのコンテナ＋プレイヤー＋UI
 scenes/areas/            home_interior / home_exterior / town
-scenes/characters/       player / black_cat / worker_npc（見た目は chibi_builder.gd で組み立て）
-scenes/ui/               hud / dialogue_box / name_input / quest_board / chat_input
+scenes/characters/       player / black_cat / worker_npc / shopkeeper（見た目は chibi_builder.gd で組み立て）
+scenes/ui/               hud / dialogue_box / name_input / quest_board / chat_input / approval_dialog / shop_ui / inventory_ui / scroll_writer
 tools/mock_agent.py      プロトコルを話すモックエージェント
 tools/check.sh           受け入れゲート
 tests/                   ヘッドレステスト（ランナーは tests/run_tests.tscn）
@@ -146,7 +148,7 @@ GODOT=/path/to/godot bash tools/check.sh
 1. `tools/mock_agent.py` の構文とプロトコル出力（割り込みへの返答を含む）
 2. ヘッドレスでのインポート
 3. 全 `.gd` / `.tscn` の読み込み（`--import` は参照されていないスクリプトのパースエラーを報告しないため）
-4. ヘッドレステスト：レベルアップ、セーブ／ロード、名前のバリデーション、外部プロセスでのタスク実行・割り込み・キャンセル・異常終了、入力を模擬して階段を降りる物理テスト、`main.tscn` から最初の起動でクエスト完了まで進める通しテスト
+4. ヘッドレステスト：レベルアップ、セーブ／ロード、名前のバリデーション、外部プロセスでのタスク実行・割り込み・キャンセル・異常終了、入力を模擬して階段を降りる物理テスト、`main.tscn` から最初の起動でクエスト完了まで進める通しテスト、自宅の机・道具屋・所持品・巻物（書く／帰還）・目覚めの演出・セーブ v1/v2 からの移行（`tests/test_items.gd`）
 6. `main.tscn` を 600 フレーム動かすスモークテスト
 
 Godot はスクリプトエラーがあっても exit 0 で終わることがあるため、`check.sh` は各ステップの出力も検査する。テストを1つだけ動かすには：

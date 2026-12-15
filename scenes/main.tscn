@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/characters/player.tscn" id="2_player"]
@@ -9,6 +9,9 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/quest_board.tscn" id="7_board"]
 [ext_resource type="PackedScene" path="res://scenes/ui/chat_input.tscn" id="8_chat"]
 [ext_resource type="PackedScene" path="res://scenes/ui/approval_dialog.tscn" id="9_approval"]
+[ext_resource type="PackedScene" path="res://scenes/ui/shop_ui.tscn" id="10_shop"]
+[ext_resource type="PackedScene" path="res://scenes/ui/inventory_ui.tscn" id="11_inv"]
+[ext_resource type="PackedScene" path="res://scenes/ui/scroll_writer.tscn" id="12_writer"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.38, 0.6, 0.95, 1)
@@ -59,3 +62,9 @@ script = ExtResource("3_uiroot")
 [node name="ChatInput" parent="UI" instance=ExtResource("8_chat")]
 
 [node name="ApprovalDialog" parent="UI" instance=ExtResource("9_approval")]
+
+[node name="ShopUI" parent="UI" instance=ExtResource("10_shop")]
+
+[node name="InventoryUI" parent="UI" instance=ExtResource("11_inv")]
+
+[node name="ScrollWriter" parent="UI" instance=ExtResource("12_writer")]

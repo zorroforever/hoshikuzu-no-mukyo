@@ -119,7 +119,7 @@ func _build_bottom() -> void:
 	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_log)
 
-	var help := UIStyle.label("WASD/矢印：移動　E：調べる・話す　T：チャット　Q/R・右ドラッグ：カメラ　Esc：閉じる　F9：最初から", 14, Color.WHITE)
+	var help := UIStyle.label("WASD/矢印：移動　E：調べる・話す　I：所持品　T：チャット　Q/R・右ドラッグ：カメラ　Esc：閉じる　F9：最初から", 14, Color.WHITE)
 	help.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	help.add_theme_constant_override("outline_size", 5)
 	help.anchor_top = 1.0

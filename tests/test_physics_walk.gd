@@ -9,6 +9,7 @@ var main: Node3D
 
 
 func before_each() -> void:
+	GameState.set_flag("wakeup_seen", true)   # 目覚めの演出は専用のテスト（test_items.gd）で見る
 	main = MainScene.instantiate()
 	tree().root.add_child(main)
 

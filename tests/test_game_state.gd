@@ -126,7 +126,7 @@ func test_rewarded_tasks_roundtrip_and_cap() -> void:
 	check_eq(GameState.rewarded_tasks.size(), GameState.MAX_REWARDED_TASKS, "ロード後も件数は同じ")
 
 
-func test_migration_chain_v0_v1_to_v2() -> void:
+func test_migration_chain_v0_v1_to_current() -> void:
 	# v1 のセーブ（rewarded_tasks なし）
 	var f := FileAccess.open(GameState.save_path, FileAccess.WRITE)
 	f.store_string('{"schema_version": 1, "player_name": "ミナ", "level": 4, "exp": 7, "gold": 9, "flags": {"tutorial_done": true}}')
@@ -136,8 +136,8 @@ func test_migration_chain_v0_v1_to_v2() -> void:
 	check_eq(GameState.rewarded_tasks.size(), 0, "rewarded_tasks は空で始まる")
 	GameState.mark_rewarded("x-1")
 	GameState.save_game()
-	check_eq(int(read_save(GameState.save_path).get("schema_version", -1)), 2, "保存すると v2")
-	# v0（schema_version なし）→ v2
+	check_eq(int(read_save(GameState.save_path).get("schema_version", -1)), GameState.SCHEMA_VERSION, "保存すると現行の版")
+	# v0（schema_version なし）→ 現行
 	f = FileAccess.open(GameState.save_path, FileAccess.WRITE)
 	f.store_string('{"player_name": "むかし", "level": 2, "exp": 1, "gold": 3}')
 	f.close()

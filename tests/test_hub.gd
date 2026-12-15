@@ -23,6 +23,7 @@ func before_each() -> void:
 		return
 	HubClient.reconnect_min_sec = 0.2
 	HubClient.reconnect_max_sec = 0.5
+	GameState.set_flag("wakeup_seen", true)   # 目覚めの演出は専用のテスト（test_items.gd）で見る
 	main = MainScene.instantiate()
 	tree().root.add_child(main)
 	await frames(2)

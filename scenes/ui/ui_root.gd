@@ -7,6 +7,9 @@ extends CanvasLayer
 @onready var quest_board: Control = $QuestBoard
 @onready var chat_input: Control = $ChatInput
 @onready var approval: Control = $ApprovalDialog
+@onready var shop: Control = $ShopUI
+@onready var inventory: Control = $InventoryUI
+@onready var scroll_writer: Control = $ScrollWriter
 
 
 func _ready() -> void:
@@ -14,10 +17,17 @@ func _ready() -> void:
 
 
 func is_any_open() -> bool:
-	return dialogue.is_open() or name_input.is_open() or quest_board.is_open() or chat_input.is_open()
+	return dialogue.is_open() or name_input.is_open() or quest_board.is_open() or chat_input.is_open() \
+			or shop.is_open() or inventory.is_open() or scroll_writer.is_open()
 
 
 func close_all() -> void:
+	if scroll_writer.is_open():
+		scroll_writer.cancel()
+	if shop.is_open():
+		shop.close_shop()
+	if inventory.is_open():
+		inventory.close_inventory()
 	if chat_input.is_open():
 		chat_input.close_chat()
 	if quest_board.is_open():

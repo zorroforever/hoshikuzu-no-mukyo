@@ -2,10 +2,16 @@ extends Node
 ## プレイヤーの永続状態とセーブ／ロード。
 ##
 ## セーブ形式（user://save.json）:
-##   { "schema_version": 2, "player_name": "", "level": 1, "exp": 0, "gold": 0, "flags": {},
-##     "rewarded_tasks": [] }
+##   { "schema_version": 3, "player_name": "", "level": 1, "exp": 0, "gold": 0, "flags": {},
+##     "rewarded_tasks": [], "items": {}, "scrolls": [] }
 ## rewarded_tasks は報酬を付与済みのタスク id（新しいものが後ろ。上限 MAX_REWARDED_TASKS）。
 ## Hub の result が再接続や再起動をまたいで再送されても、報酬を二重に付与しないために使う。
+## 所持品（v3）：
+##   items   重ねて持つ道具の数 { item_id: 個数 }（0 個の項目は持たない）
+##   scrolls 1つずつ中身をもつ巻物の配列。各要素は { "id", "item_id", ... }。
+##           item_id は "request_scroll"（title, prompt, created_at）や、後のフェーズの
+##           "result_scroll"（task_id など）。知らないキーもそのまま保存・復元する。
+## 売買や使う処理は Items（autoload/items.gd）が担う。
 ## exp は「現在のレベル内での経験値」。必要量は exp_required() だけで決まる。
 ## 将来スキーマを変えるときは SCHEMA_VERSION を上げ、_migrate_step() に「N → N+1」の変換を足す
 ## （古いセーブは版を1つずつ順に変換して現行にする）。
@@ -13,13 +19,19 @@ extends Node
 signal level_up(new_level: int)
 signal stats_changed
 signal name_changed(new_name: String)
+## 所持品（items / scrolls）が変わった。
+signal inventory_changed
 
-const SCHEMA_VERSION := 2
+const SCHEMA_VERSION := 3
 const DEFAULT_SAVE_PATH := "user://save.json"
 const NAME_MAX_LENGTH := 12
 const MAX_LEVEL := 99
 ## 付与済みタスク id を覚えておく件数の上限（古いものから捨てる）。
 const MAX_REWARDED_TASKS := 200
+## 重ねて持てる数の既定の上限（道具ごとの上限は data/items.json の max_stack）。
+const MAX_STACK := 99
+## 持てる巻物（個体）の数の上限。
+const MAX_SCROLLS := 200
 
 var save_path: String = DEFAULT_SAVE_PATH
 var player_name: String = ""
@@ -28,6 +40,8 @@ var exp: int = 0
 var gold: int = 0
 var flags: Dictionary = {}
 var rewarded_tasks: Array[String] = []
+var items: Dictionary = {}                 # item_id -> 個数（重ねて持つ道具）
+var scrolls: Array[Dictionary] = []        # 1つずつ中身をもつ巻物
 
 
 func _ready() -> void:
@@ -137,6 +151,103 @@ func mark_rewarded(task_id: String) -> void:
 func get_flag(flag: String, default: Variant = false) -> Variant:
 	return flags.get(flag, default)
 
+# ---------------------------------------------------------------- 所持品
+
+func item_count(item_id: String) -> int:
+	return int(items.get(item_id, 0))
+
+
+## 道具を n 個足す（上限 cap まで）。実際に足した数を返す。
+func add_item(item_id: String, n := 1, cap := MAX_STACK) -> int:
+	if item_id == "" or n <= 0:
+		return 0
+	var have := item_count(item_id)
+	var added := clampi(cap - have, 0, n)
+	if added > 0:
+		items[item_id] = have + added
+		inventory_changed.emit()
+	return added
+
+
+## 道具を n 個減らす。足りなければ何も減らさず false。
+func remove_item(item_id: String, n := 1) -> bool:
+	if n <= 0 or item_count(item_id) < n:
+		return false
+	var left := item_count(item_id) - n
+	if left <= 0:
+		items.erase(item_id)
+	else:
+		items[item_id] = left
+	inventory_changed.emit()
+	return true
+
+
+## 巻物（個体）を足す。id が無い・重複しているときは新しい id を振る。足した個体を返す（満杯なら空）。
+func add_scroll(scroll: Dictionary) -> Dictionary:
+	if scrolls.size() >= MAX_SCROLLS:
+		return {}
+	var s := scroll.duplicate(true)
+	var sid := str(s.get("id", ""))
+	if sid == "" or get_scroll(sid).size() > 0:
+		sid = new_scroll_id()
+	s["id"] = sid
+	if str(s.get("item_id", "")) == "":
+		s["item_id"] = "request_scroll"
+	scrolls.append(s)
+	inventory_changed.emit()
+	return s
+
+
+func get_scroll(scroll_id: String) -> Dictionary:
+	for s in scrolls:
+		if str(s.get("id", "")) == scroll_id:
+			return s
+	return {}
+
+
+func remove_scroll(scroll_id: String) -> bool:
+	for i in scrolls.size():
+		if str(scrolls[i].get("id", "")) == scroll_id:
+			scrolls.remove_at(i)
+			inventory_changed.emit()
+			return true
+	return false
+
+
+func new_scroll_id() -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var id := ""
+	while id == "" or get_scroll(id).size() > 0:
+		id = "sc-%d-%04x" % [int(Time.get_unix_time_from_system()), rng.randi() & 0xffff]
+	return id
+
+
+## セーブから読んだ道具の個数を整える（不正な値は捨てる）。
+func _load_items(raw: Variant) -> void:
+	items = {}
+	if not (raw is Dictionary):
+		return
+	for k in raw:
+		var n := int(raw[k]) if (raw[k] is int or raw[k] is float) else 0
+		if str(k) != "" and n > 0:
+			items[str(k)] = mini(n, 9999)
+
+
+func _load_scrolls(raw: Variant) -> void:
+	scrolls = []
+	if not (raw is Array):
+		return
+	for v in raw:
+		if v is Dictionary and scrolls.size() < MAX_SCROLLS:
+			var s: Dictionary = (v as Dictionary).duplicate(true)
+			var sid := str(s.get("id", ""))
+			if sid == "" or get_scroll(sid).size() > 0:
+				s["id"] = new_scroll_id()
+			if str(s.get("item_id", "")) == "":
+				s["item_id"] = "request_scroll"
+			scrolls.append(s)
+
 
 # ---------------------------------------------------------------- セーブ／ロード
 
@@ -149,6 +260,8 @@ func to_dict() -> Dictionary:
 		"gold": gold,
 		"flags": flags.duplicate(true),
 		"rewarded_tasks": rewarded_tasks.duplicate(),
+		"items": items.duplicate(),
+		"scrolls": scrolls.duplicate(true),
 	}
 
 
@@ -165,7 +278,10 @@ func from_dict(d: Dictionary) -> void:
 	if rt is Array:
 		for id in rt:
 			mark_rewarded(str(id))
+	_load_items(d.get("items", {}))
+	_load_scrolls(d.get("scrolls", []))
 	stats_changed.emit()
+	inventory_changed.emit()
 	name_changed.emit(player_name)
 
 
@@ -192,6 +308,12 @@ func _migrate_step(from_version: int, d: Dictionary) -> Dictionary:
 			# v1 → v2: 付与済みタスク id のリストを足す。
 			if not d.has("rewarded_tasks"):
 				d["rewarded_tasks"] = []
+		2:
+			# v2 → v3: 所持品（道具の個数と、巻物の個体）を足す。
+			if not d.has("items"):
+				d["items"] = {}
+			if not d.has("scrolls"):
+				d["scrolls"] = []
 		_:
 			push_warning("[GameState] 未知の版からの移行です: %d" % from_version)
 	return d
@@ -237,7 +359,10 @@ func reset_state() -> void:
 	gold = 0
 	flags = {}
 	rewarded_tasks = []
+	items = {}
+	scrolls = []
 	stats_changed.emit()
+	inventory_changed.emit()
 	name_changed.emit(player_name)
 
 
