@@ -79,6 +79,12 @@ print(\"mock_agent ok:\", len(lines), \"lines\")
 ' "$PYTHON" || true
 
 # 2. インポート
+# クローン直後（.godot/imported が無い）は、インポートが終わる前に既定テーマがフォントを読もうとして
+# エラーを出す。その場合は先に1回インポートしてキャッシュを作り（出力は見ない）、2回目の出力を検査する。
+if [ ! -d "$ROOT/.godot/imported" ]; then
+	echo "== (warm-up) .godot/imported が無いので、先にインポートしてキャッシュを作ります"
+	timeout 600 "$GODOT" --headless --path "$ROOT" --import >"$LOG_DIR/import-warmup.log" 2>&1 || true
+fi
 run_step import 600 "$GODOT" --headless --path "$ROOT" --import || true
 
 # 3. 全スクリプトの読み込み
