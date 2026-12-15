@@ -257,7 +257,7 @@ function buildHeroine(faceStyle: FaceVariant): Character {
 
   // --- 髪：頭のかたまり（キャップ）＋ 分けた毛束
   const out = (p: THREE.Vector3): THREE.Vector3 => p.clone().sub(new THREE.Vector3(0, -0.02, 0));
-  const back = toonMesh(new THREE.SphereGeometry(R * 1.07, 48, 32, Math.PI / 2 + 0.78, Math.PI * 2 - 1.56, 0, 2.3).scale(1.04, 1.0, 1.04), capMat.clone(), 0.009, LINE);
+  const back = toonMesh(new THREE.SphereGeometry(R * 1.07, 48, 32, Math.PI / 2 + 1.05, Math.PI * 2 - 2.1, 0, 1.6).scale(1.04, 1.0, 1.04), capMat.clone(), 0.009, LINE);
   (back.material as THREE.Material).side = THREE.DoubleSide;
   back.position.set(0, 0.015, -0.01);
   head.add(back);
@@ -297,10 +297,18 @@ function buildHeroine(faceStyle: FaceVariant): Character {
     bangs.push({ lon0: 0.8, lon1: 1.1, lat: 0.0, W: 0.045 });
   }
   for (const b of bangs) addStrand(strand(b.lon0, 1.0, b.lon1, b.lat, 1.082, 1.1, 0.012), b.W, 0.016, b.blunt ?? 0);
-  // 横髪（耳の前を落ちる2本ずつ）
+  // 横髪：頭の丸みにそって、耳のうしろから肩へ細い毛束を重ねる（面でなく束にして、長さも変える）
   for (const s of [-1, 1]) {
-    addStrand(strand(s * 1.1, 0.75, s * 1.28, -0.75, 1.09, 1.12, 0.012), 0.05, 0.02);
-    addStrand(strand(s * 1.36, 0.6, s * 1.55, -1.0, 1.1, 1.13, 0.02), 0.055, 0.022);
+    const side: [number, number, number, number, number, number, number][] = [
+      // lon0, lat0, lon1, lat1, k0, k1, W
+      [1.0, 0.85, 1.12, -0.35, 1.085, 1.1, 0.026],
+      [1.12, 0.8, 1.3, -0.8, 1.09, 1.14, 0.034],
+      [1.32, 0.8, 1.48, -1.25, 1.095, 1.19, 0.04],
+      [1.52, 0.75, 1.72, -0.95, 1.1, 1.2, 0.04],
+      [1.72, 0.7, 1.9, -1.35, 1.105, 1.22, 0.042],
+      [1.95, 0.7, 2.1, -1.0, 1.11, 1.2, 0.04],
+    ];
+    for (const [l0, a0, l1, a1, k0, k1, W] of side) addStrand(strand(s * l0, a0, s * l1, a1, k0, k1, 0.016), W, 0.018);
   }
   // 後ろ髪：5 本の毛束を扇状に。頭の後ろからワンピースの肩へ
   const backHair = new THREE.Group();
