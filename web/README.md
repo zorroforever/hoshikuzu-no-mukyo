@@ -20,3 +20,21 @@ dev サーバーで `window.__shoot('名前', 'wide'|'heroine'|'cat')` を呼ぶ
 1. VRoid Studio から VRM を書き出し、`web/public/models/heroine.vrm` に置く。
 2. `http://127.0.0.1:5173/?vrm=/models/heroine.vrm` を開く（`src/vrm.ts` が @pixiv/three-vrm で読み込み、腕を下げ、まばたきを付ける）。
 3. 常用するなら `loadHeroine()` の既定を VRM に変える。トゥーン化・輪郭線が必要なら `src/toon.ts` の材質に差し替える。
+
+## core（ゲームの中身）
+
+`src/core/` は three.js に依存しない TypeScript で、セーブ・所持品とお店・掲示板クエスト・NPC の行動を持つ。描画側は状態を読み、`events` を購読して画面を更新する。テストは `npm test`（vitest。時計・乱数・ストレージを差し込んで決定的に動かす）。
+
+```ts
+import { createCore } from "./core";
+const core = createCore();          // localStorage を使う。テストでは { storage, clock, seed } を渡す
+core.state.load() || core.state.newGame();
+```
+
+- `core.state`（`GameState`）：プレイヤー名・レベル・EXP・ゴールド・フラグ・所持品・巻物・NPC・クエストを持つ。`save()` / `load()` / `newGame()`。保存先は localStorage の `hoshikuzu.save`（版 `schema_version`）。壊れたデータは丸めて読む。
+- `core.items`（`Items`）：`buy(id)`、`writeRequestScroll(本文)`、`useReturnScroll(env, teleport)`、`entries()`。
+- `core.quests`（`QuestManager`）：`getOffers()` / `acceptOffer(offerId)` / `abandon(id)`、`getActiveQuests()` / `getHistory()`、流れ星 `onAreaChanged` / `getStar` / `collectStar`、委託の入口 `findOpenCommission` / `bindCommission` / `completeCommission`、ログ `appendLog` / `getLog`。
+- `core.npc`（`NpcDirector`）：毎フレーム `advance(dt)`、エリア出入りは `setPlayerArea` / `onAreaLeaving` / `onTeleported`、`talk(id)` → `endTalk(id)`。`events` の `actorSpawned` / `actorDespawned` / `goalChanged` に従ってアクターを動かし、着いたら `reachedExit` / `reachedPoint` を返す。
+- `core.house`（`HouseFlow`）：目覚め・2 つの机・黒猫の名前登録・道具屋の初対面（すべてフラグ）。
+- `core.graph`（`AreaGraph`）：エリアの経路と所要秒数。
+- 通知は `core.bus`（`toast` / `log` / `flagChanged`）と各クラスの `events.on(名前, 関数)`（戻り値の関数で購読解除）。

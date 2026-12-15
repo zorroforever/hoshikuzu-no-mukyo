@@ -1,0 +1,47 @@
+{
+  "items": [
+    {
+      "id": "brush_ink",
+      "name": "筆と墨",
+      "kind": "stack",
+      "price": 4,
+      "max_stack": 99,
+      "description": "巻物に依頼を書くための道具。白紙の巻物に書くたびに1つ使う。"
+    },
+    {
+      "id": "blank_scroll",
+      "name": "白紙の巻物",
+      "kind": "stack",
+      "price": 10,
+      "max_stack": 99,
+      "use": "write_request",
+      "description": "まだ何も書かれていない巻物。筆と墨があれば、開発の依頼を書いて「依頼の巻物」にできる。"
+    },
+    {
+      "id": "return_scroll",
+      "name": "帰還の巻物",
+      "kind": "stack",
+      "price": 10,
+      "max_stack": 99,
+      "use": "return_home",
+      "description": "使うと、すぐ自宅の玄関（1階）へ戻れる。会話中は使えない。"
+    },
+    {
+      "id": "request_scroll",
+      "name": "依頼の巻物",
+      "kind": "instance",
+      "description": "開発の依頼を書いた巻物。ヒロインに渡すと仕事を始めてくれる（渡し方は次のフェーズ）。"
+    },
+    {
+      "id": "result_scroll",
+      "name": "完成した巻物",
+      "kind": "instance",
+      "description": "ヒロインが仕上げた成果の巻物。task_id で依頼と結びついている。"
+    }
+  ],
+  "shop": {
+    "name": "ぬくもり堂",
+    "keeper": "モコ",
+    "stock": ["brush_ink", "blank_scroll", "return_scroll"]
+  }
+}

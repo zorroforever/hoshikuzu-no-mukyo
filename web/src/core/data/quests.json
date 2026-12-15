@@ -1,0 +1,25 @@
+{
+  "max_active": 10,
+  "history_max": 100,
+  "templates": [
+    {
+      "type": "search",
+      "title": "%sを探して",
+      "description": "まだ会ったことのない子がこの世界のどこかにいる。見つけて、声をかけてみよう。",
+      "rewards": {"exp": 10, "gold": 10}
+    },
+    {
+      "type": "commission",
+      "title": "開発の委託",
+      "description": "依頼の巻物を書いて、ヒロインに渡す枠を確保する。何度でも受けられる。",
+      "rewards": {"base_exp": 100, "tokens_per_exp": 1000, "gold": 100}
+    },
+    {
+      "type": "star",
+      "title": "流れ星を拾う",
+      "description": "受けている間、エリアを移ると流れ星が落ちることがある。落ちた星を拾おう。同時に受けられるのは1件。",
+      "rewards": {"exp": 1000, "gold": 1000},
+      "chance": 0.2
+    }
+  ]
+}
