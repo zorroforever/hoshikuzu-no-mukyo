@@ -27,5 +27,14 @@ function saveShots(): Plugin {
 
 export default defineConfig({
   plugins: [saveShots()],
-  build: { chunkSizeWarningLimit: 1500 },
+  build: {
+    chunkSizeWarningLimit: 1500,
+    // 本体の index.html のほか、UI 開発ページ（ui-dev.html）もビルドに含める。
+    rollupOptions: {
+      input: {
+        main: path.resolve(import.meta.dirname, "index.html"),
+        "ui-dev": path.resolve(import.meta.dirname, "ui-dev.html"),
+      },
+    },
+  },
 });
