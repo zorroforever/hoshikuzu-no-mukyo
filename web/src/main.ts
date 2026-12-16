@@ -145,7 +145,8 @@ const ui: Ui = mountUi(core, {
   },
   currentAreaId: () => area?.id ?? "",
   async teleport(areaId, spawnId) {
-    if (!BUILDERS[areaId] || !getArea(areaId).spawns[spawnId]) return false;
+    // 暗転の途中は enterArea が何もしないので、動けなかったと返す（巻物は core が返す）
+    if (transitioning || !BUILDERS[areaId] || !getArea(areaId).spawns[spawnId]) return false;
     await enterArea(areaId, spawnId, { teleport: true });
     return true;
   },
