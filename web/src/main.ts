@@ -476,11 +476,22 @@ type W = typeof window & {
   __pair: (a: string, b: string) => void;
   __pairClear: () => void;
   __ui: Ui;
+  __step: (n: number, dt?: number) => void;
+  __tp: (x: number, z: number) => void;
 };
 const dw = window as W;
 dw.__core = core;
 dw.__scene = scene;
 dw.__ui = ui;
+// 描画せずに NPC だけ進める（開発用の歩行テスト）
+dw.__step = (n, dt = 0.05) => {
+  for (let i = 0; i < n; i++) {
+    actors.player.copy(player.position);
+    core.npc.advance(dt);
+    actors.update(dt, time);
+  }
+};
+dw.__tp = (x, z) => player.position.set(x, area ? area.groundY(x, z) : 0, z);
 dw.__player = () => player.position;
 dw.__area = () => area?.id ?? "";
 dw.__actors = () => Object.fromEntries(actors.ids().map((id) => [id, actors.position(id)!.toArray().map((v) => +v.toFixed(2))]));

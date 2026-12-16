@@ -640,14 +640,15 @@ function addBodyProps(body: THREE.Group, head: THREE.Group, arms: THREE.Group[],
   }
   if (props.has("parasol")) {
     const grip = new THREE.Group();
-    const pole = toonMesh(new THREE.CylinderGeometry(0.008, 0.008, 0.8, 8), toon({ color: "#fffaf2", rim: "#fff" }), 0.003, LINE);
-    pole.position.y = 0.2;
+    const pole = toonMesh(new THREE.CylinderGeometry(0.008, 0.008, 0.6, 8), toon({ color: "#fffaf2", rim: "#fff" }), 0.003, LINE);
+    pole.position.y = 0.05;
     grip.add(pole);
-    const canopy = toonMesh(new THREE.SphereGeometry(0.36, 24, 10, 0, Math.PI * 2, 0, 1.0).scale(1, 0.5, 1), toon({ color: L.ribbon_color ?? "#d9573b", rim: "#ffe8e0", side: THREE.DoubleSide }), 0.005, LINE);
-    canopy.position.y = 0.6;
+    const canopy = toonMesh(new THREE.ConeGeometry(0.06, 0.34, 14), toon({ color: L.ribbon_color ?? "#d9573b", rim: "#ffe8e0", side: THREE.DoubleSide }), 0.005, LINE);
+    canopy.position.y = 0.2;
     grip.add(canopy);
     grip.position.set(0, -0.285, 0.04);
     grip.rotation.x = 0.1;
+    grip.rotation.z = 0;
     arms[1].add(grip);
   }
   if (props.has("notebook")) {
