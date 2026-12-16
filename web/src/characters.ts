@@ -726,7 +726,7 @@ const CAT_STYLES: Record<CatVariant, CatStyle> = {
   b: { headR: 0.27, hsx: 1.34, hsy: 0.88, hsz: 1.0, headY: 0.44, bodyW: 1.05, bodyH: 0.92, earS: 1.15, earOut: 0.52, lens: { n: 2, hw: 0.27, hh: 0.25, c: 0.46, tilt: 0, frame: "#ff9ec6", frameW: 0.034 }, tufts: true, mittens: true, charm: "bow", tail: "short" },
   // c：すっきり少しクール。大きく立った耳、キャットアイのサングラス、星の飾りと長いしっぽ
   // s：設定画の黒猫。まるい黒いサングラス、長くくるんとしたしっぽ。肩にのる
-  s: { headR: 0.28, hsx: 1.2, hsy: 0.95, hsz: 1.0, headY: 0.46, bodyW: 0.95, bodyH: 1, earS: 1.45, earOut: 0.34, lens: { n: 2, hw: 0.26, hh: 0.3, c: 0.43, tilt: 0, frame: "#5a5872", frameW: 0.03 }, tufts: false, mittens: false, charm: "bell", tail: "curl", drape: true, furTop: "#3a384e", furBot: "#121120" },
+  s: { headR: 0.28, hsx: 1.2, hsy: 0.95, hsz: 1.0, headY: 0.46, bodyW: 0.95, bodyH: 1, earS: 1.45, earOut: 0.34, lens: { n: 2, hw: 0.26, hh: 0.3, c: 0.43, tilt: 0, frame: "#9a98bc", frameW: 0.04 }, tufts: false, mittens: false, charm: "bell", tail: "curl", drape: true, furTop: "#3a384e", furBot: "#121120" },
   c: { headR: 0.26, hsx: 1.12, hsy: 1.0, hsz: 1.0, headY: 0.5, bodyW: 0.92, bodyH: 1.2, earS: 1.25, earOut: 0.28, lens: { n: 2.6, hw: 0.31, hh: 0.19, c: 0.45, tilt: 0.07, frame: "#dcd6ee", frameW: 0.03 }, tufts: false, mittens: false, charm: "star", tail: "long" },
 };
 
@@ -759,8 +759,8 @@ function lensTexture(dark = false): THREE.CanvasTexture {
   const g = c.getContext("2d")!;
   // 黒から深い紫へ。上に空の映りこみをほんのり
   const base = g.createLinearGradient(0, 0, 0, 192);
-  base.addColorStop(0, dark ? "#3a3a52" : "#5a44a0");
-  base.addColorStop(0.4, dark ? "#14141f" : "#2a1a55");
+  base.addColorStop(0, dark ? "#6a6a96" : "#5a44a0");
+  base.addColorStop(0.4, dark ? "#1c1c2c" : "#2a1a55");
   base.addColorStop(1, dark ? "#030306" : "#08040f");
   g.fillStyle = base;
   g.fillRect(0, 0, 256, 192);
@@ -868,9 +868,10 @@ function buildCat(variant: CatVariant): Character {
     ears.push(e);
   }
 
+  const darkMuzzle = toon({ color: "#2a2838", rim: "#8a88a8", rimStrength: 0.3 });
   // --- 顔：小さな白いマズル、小さなピンクの鼻、ω の口
   for (const sx of [-1, 1]) {
-    const mz = toonMesh(sphere(0.052, 1.1, 0.85, 0.8, 24), white, 0.004, LN);
+    const mz = toonMesh(sphere(variant === "s" ? 0.034 : 0.052, 1.1, 0.85, 0.8, 24), variant === "s" ? darkMuzzle : white, 0.004, LN);
     mz.position.copy(P(sx * 0.1, -0.33, 1.0));
     head.add(mz);
   }
@@ -1342,12 +1343,12 @@ function buildPlayer(): Character {
   for (const sx of [-1, 1]) {
     const arm = new THREE.Group();
     arm.position.set(sx * 0.112, 1.125, 0);
-    const shoulder = toonMesh(sphere(0.042, 1, 1, 1, 16), skin, 0.004, LINE);
+    const shoulder = toonMesh(sphere(0.048, 1, 1, 1, 16), skin, 0.004, LINE);
     arm.add(shoulder);
-    const limb = toonMesh(lathe(smoothProfile([[0, -0.395], [0.026, -0.385], [0.028, -0.3], [0.031, -0.2], [0.037, -0.1], [0.04, -0.01], [0, 0.0]], 12), 20), skin, 0.005, LINE);
+    const limb = toonMesh(lathe(smoothProfile([[0, -0.395], [0.025, -0.385], [0.027, -0.32], [0.034, -0.2], [0.043, -0.1], [0.047, -0.01], [0, 0.0]], 12), 20), skin, 0.005, LINE);
     arm.add(limb);
-    const hand = toonMesh(sphere(0.031, 0.9, 1.35, 0.7, 18), skin, 0.004, LINE);
-    hand.position.set(0, -0.438, 0);
+    const hand = toonMesh(sphere(0.026, 0.85, 1.1, 0.45, 18), skin, 0.004, LINE);
+    hand.position.set(0, -0.425, 0);
     arm.add(hand);
     arm.rotation.z = sx * 0.34;
     body.add(arm);
@@ -1379,7 +1380,7 @@ function buildPlayer(): Character {
 
   // 黒猫をのせる左肩（見る側から右：+X）
   const catMount = new THREE.Object3D();
-  catMount.position.set(0.17, 1.18, -0.03);
+  catMount.position.set(0.14, 1.165, -0.015);
   body.add(catMount);
 
   const state = { blink: 0, nextBlink: 2.5, gait: 0, wave: 0, nextWave: 4 };
