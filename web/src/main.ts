@@ -66,11 +66,11 @@ const loaded = core.state.load();
 if (!loaded) core.state.newGame();
 
 // ---- キャラクター
-// 案の切り替え：?cat=a|b|c&face=a|b|c（開発中は window.__setCat('b') / __setFace('c') でも）
+// 既定は設定画どおり（s）。旧い案は ?cat=a|b|c&face=a|b|c（開発中は window.__setCat('b') / __setFace('c') でも）
 const qs = new URLSearchParams(location.search);
 const pick = <T extends string>(v: string | null, ok: readonly string[], d: T): T => (v && ok.includes(v) ? (v as T) : d);
-const CATS = ["a", "b", "c"] as const;
-const FACES = ["a", "b", "c"] as const;
+const CATS = ["a", "b", "c", "s"] as const;
+const FACES = ["a", "b", "c", "s"] as const;
 let heroine: Character = await loadHeroine(pick(qs.get("face"), FACES, DEFAULT_FACE) as FaceVariant);
 let cat: Character = await loadCat(pick(qs.get("cat"), CATS, DEFAULT_CAT) as CatVariant);
 let player = heroine.root;
@@ -79,6 +79,31 @@ scene.add(cat.root);
 const CAT_POS = { x: -1.7, z: 1.9 };
 cat.root.rotation.y = 0.55;
 cat.root.visible = false;
+/** 肩にのったときの猫の大きさ（設定画では主人公の頭ほど） */
+const CAT_SHOULDER_SCALE = 0.3;
+let forceMount: boolean | null = null; // 開発用：撮影のために肩にのせる／おろす
+/**
+ * 黒猫の置き場所：名前を聞いたあと（チュートリアル完了）は主人公の左肩、まだなら庭の「猫」の場所。
+ * core の house の流れ（猫に名前を伝える）は変えない：場所（spot "cat"）は home_exterior のまま。
+ */
+function placeCat(): void {
+  const mount = heroine.catMount;
+  const onShoulder = !!mount && (forceMount ?? core.house.isRegistered());
+  cat.setMounted?.(onShoulder);
+  if (onShoulder && mount) {
+    mount.add(cat.root);
+    cat.root.position.set(0.0, 0, 0);
+    cat.root.rotation.set(0, 0.2, 0);
+    cat.root.scale.setScalar(CAT_SHOULDER_SCALE);
+    cat.root.visible = true;
+  } else {
+    scene.add(cat.root);
+    cat.root.scale.setScalar(1);
+    cat.root.rotation.set(0, 0.55, 0);
+    cat.root.visible = area?.id === "home_exterior";
+    cat.root.position.set(CAT_POS.x, area ? area.groundY(CAT_POS.x, CAT_POS.z) : 0, CAT_POS.z);
+  }
+}
 
 const actors = new NpcActors(core, scene);
 
@@ -150,6 +175,7 @@ const ui: Ui = mountUi(core, {
     return true;
   },
 } satisfies UiHost);
+core.house.events.on("nameRegistered", () => placeCat());
 core.npc.canStartInteraction = ((orig) => () => orig() && inputEnabled && !transitioning)(core.npc.canStartInteraction);
 
 const PER_AREA_CAM: Record<string, { pitch: number; dist: number }> = {
@@ -188,8 +214,7 @@ async function enterArea(id: string, spawnId: string, o: { fade?: boolean; telep
   player.position.set(x, next.groundY(x, z), z);
   facing = yaw;
   player.rotation.y = yaw;
-  cat.root.visible = id === "home_exterior";
-  cat.root.position.set(CAT_POS.x, next.groundY(CAT_POS.x, CAT_POS.z), CAT_POS.z);
+  placeCat();
   const pc = PER_AREA_CAM[id] ?? { pitch: 0.34, dist: 7.6 };
   orbit.pitch = pc.pitch;
   orbit.dist = pc.dist;
@@ -424,7 +449,7 @@ function frame(): void {
   const pos = loaded && id === saved && typeof px === "number" && typeof pz === "number" && Number.isFinite(px) && Number.isFinite(pz) ? ([px, pz] as [number, number]) : undefined;
   await enterArea(id, id === "home_interior" ? "door" : (Object.keys(getArea(id).spawns)[0] ?? ""), { fade: false, pos });
 }
-renderer.setAnimationLoop(frame);
+if (!qs.has("still")) renderer.setAnimationLoop(frame); // ?still：ループを回さない（撮影用。遅い描画でも操作できる）
 
 // ---- 画面写真（開発用）：window.__shoot(name, view)
 const V3 = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
@@ -442,25 +467,38 @@ const VIEWS: Record<string, () => { pos: THREE.Vector3; look: THREE.Vector3; fov
     return { pos: p.clone().add(V3(1.5, 1.35, 3.1)), look: p.clone().add(V3(0, 0.88, 0)), fov: 30 };
   },
   cat: () => {
-    const p = cat.root.position;
+    const p = cat.root.getWorldPosition(new THREE.Vector3());
     return { pos: p.clone().add(V3(-0.1, 0.9, 2.3).applyAxisAngle(UP, 0.55)), look: p.clone().add(V3(0, 0.58, 0)), fov: 26 };
   },
   // 顔の寄り：案の見比べ用
   catface: () => {
-    const p = cat.root.position;
+    const p = cat.root.getWorldPosition(new THREE.Vector3());
     return { pos: p.clone().add(V3(-0.05, 0.7, 2.4).applyAxisAngle(UP, 0.5)), look: p.clone().add(V3(0, 0.4, 0)), fov: 24 };
   },
   face: () => {
     const p = player.position;
     return { pos: p.clone().add(V3(-0.9, 1.2, 2.4)), look: p.clone().add(V3(0, 0.98, 0)), fov: 24 };
   },
+  // 設定画と同じ並び：正面・3/4・横（猫のいる左肩側）・うしろ。主人公は __yaw(0)（+Z を向く）で撮る
+  "sheet-front": () => sheetView(0),
+  "sheet-34": () => sheetView(0.62),
+  "sheet-side": () => sheetView(Math.PI / 2),
+  "sheet-back": () => sheetView(Math.PI),
   // 並べた 2 人（__pair で置く）
   pair: () => {
     const p = player.position;
     return { pos: p.clone().add(V3(0, 1.3, 4.6)), look: p.clone().add(V3(0, 0.85, 0)), fov: 28 };
   },
 };
+function sheetView(a: number): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } {
+  const p = player.position;
+  return { pos: p.clone().add(V3(Math.sin(a) * 4.4, 0.85, Math.cos(a) * 4.4)), look: p.clone().add(V3(0, 0.8, 0)), fov: 27 };
+}
 type W = typeof window & {
+  __still: () => void;
+  __tick: (n: number, dt?: number) => void;
+  __yaw: (y: number) => void;
+  __mountCat: (on: boolean | null) => void;
   __shoot: (name: string, view?: string, w?: number, h?: number) => Promise<string>;
   __view: (view?: string) => void;
   __frozen: (f: boolean) => void;
@@ -480,6 +518,22 @@ type W = typeof window & {
   __tp: (x: number, z: number) => void;
 };
 const dw = window as W;
+dw.__still = () => renderer.setAnimationLoop(null);
+dw.__tick = (n, dt = 0.05) => {
+  for (let i = 0; i < n; i++) {
+    time += dt;
+    heroine.update(dt, time, 0);
+    if (cat.root.visible) cat.update(dt, time, 0);
+  }
+};
+dw.__yaw = (y) => {
+  facing = y;
+  player.rotation.y = y;
+};
+dw.__mountCat = (on) => {
+  forceMount = on;
+  placeCat();
+};
 dw.__core = core;
 dw.__scene = scene;
 dw.__ui = ui;
@@ -503,13 +557,9 @@ dw.__goto = async (areaId, spawnId) => {
 };
 // 案の入れ替え（ページを読み込み直さずに見比べるための開発用）
 dw.__setCat = async (v) => {
-  const old = cat.root;
+  cat.root.removeFromParent();
   cat = await loadCat(v as CatVariant);
-  cat.root.position.copy(old.position);
-  cat.root.rotation.copy(old.rotation);
-  cat.root.visible = old.visible;
-  scene.remove(old);
-  scene.add(cat.root);
+  placeCat();
   return "cat=" + v;
 };
 dw.__setFace = async (v) => {
@@ -520,6 +570,7 @@ dw.__setFace = async (v) => {
   player.rotation.copy(old.rotation);
   scene.remove(old);
   scene.add(player);
+  placeCat();
   return "face=" + v;
 };
 const pairObjs: THREE.Object3D[] = [];
