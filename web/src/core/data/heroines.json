@@ -59,16 +59,15 @@
       "roam_areas": ["forest", "home_exterior"],
       "workshop": {"area": "forest", "pos": [3.6, 0.0, 6.5], "look_at": [7.0, 0.4, 6.5]},
       "look": {
-        "dress_color": "#f6c445", "hair_color": "#c8742f", "hat": "headband", "hat_color": "#4fbf7f",
-        "ribbon_color": "#4fbf7f", "collar_color": "#fff6d6", "shoe_color": "#d9573b", "outfit": "tunic",
-        "accent_color": "#ffffff", "pants_color": "#3c8f66", "long_hair": false,
-        "scale": 0.86, "props": ["pom_poms", "backpack", "pi_badge"]
+        "design": "pi", "dress_color": "#1e1e26", "hair_color": "#c5ccdb", "hair_mid": "#dde2ee", "hair_tip": "#b9c0d2",
+        "eye_color": "#ee8a22", "accent_color": "#f08a24", "ribbon_color": "#f08a24", "shoe_color": "#f6f6f6",
+        "long_hair": false, "scale": 1.0, "props": ["pi_hairpin", "jacket", "laptop", "belt_charms"]
       },
-      "intro": "はじめまして！わたしはPi！いっしょに遊ぼう？",
+      "intro": "はじめまして、Piです。静かで作業のはかどりそうな場所ですね。よければ、少し試作に付き合ってください。",
       "lines": [
-        "わーい、こんにちは！畑の野菜、ぐんぐん育ってるんだよ！",
-        "わたし、がんばるから、なんでも頼ってね！",
-        "πはね、ぐるぐる終わらない数なんだって。すごいよね！"
+        "畑の野菜、順調ですよ。まず小さく植えて、育ち方を見てから広げる。ものづくりも同じです。",
+        "うまくいかないときは、ひとつずつ切り分けましょう。大丈夫、一緒に見れば、だいたい直ります。",
+        "πは終わりのない数なんです。……さて、ちょっと試してみようか。続きは手を動かしながら考えよう。"
       ]
     }
   }
