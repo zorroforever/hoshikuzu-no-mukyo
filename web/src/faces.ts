@@ -49,7 +49,7 @@ export const EYE_VARIANTS = {
   C: { w: 160, h: 132, tilt: 0.12, gap: 285 }, // 約 0.80：横長・たれ目ぎみ
 } as const;
 export type EyeVariant = keyof typeof EYE_VARIANTS;
-const DEFAULT_EYE: EyeVariant = "B";
+const DEFAULT_EYE: EyeVariant = "C";
 function currentEye(): (typeof EYE_VARIANTS)[EyeVariant] {
   let k: string | null = null;
   try {
