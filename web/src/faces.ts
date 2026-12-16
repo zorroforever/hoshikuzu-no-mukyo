@@ -61,85 +61,113 @@ function eye(g: CanvasRenderingContext2D, cx: number, cy: number, side: -1 | 1, 
     g.restore();
     return;
   }
-  // 白目
+  // 目のかたち：上まぶたはやわらかく高い曲線、下はゆるく浅く。完全な楕円にはしない
+  const TOPH = h * 1.04;
+  const BOTH = h * 0.9;
+  const lidPath = (): void => {
+    g.beginPath();
+    g.ellipse(0, 6, w, TOPH, 0, Math.PI, Math.PI * 2);
+    g.ellipse(0, 6, w, BOTH, 0, 0, Math.PI);
+    g.closePath();
+  };
   g.save();
-  g.beginPath();
-  g.ellipse(0, 0, w, h, 0, 0, Math.PI * 2);
+  lidPath();
   g.clip();
+  // 白目：目頭・目尻の横にだけ見える
   g.fillStyle = "#fffdfb";
-  g.fillRect(-w, -h, w * 2, h * 2);
-  // 虹彩：上が濃く下が明るいグラデーション。白目をほとんど見せず大きく
+  g.fillRect(-w * 1.1, -h * 1.2, w * 2.2, h * 2.4);
+  // 黒目（虹彩）：上下のまぶたにぴったり接する（上下に白を見せない）。上が濃く下が明るい
+  const ix = side * -2;
+  const irisW = w * 0.8;
+  const irisH = h * 1.16;
   const grad = g.createLinearGradient(0, -h, 0, h);
   grad.addColorStop(0, s.iris[0]);
   grad.addColorStop(0.55, s.iris[1]);
   grad.addColorStop(1, s.low ?? "#ffd9ea");
   g.fillStyle = grad;
   g.beginPath();
-  g.ellipse(side * -3, 4, w * 0.94, h * 0.99, 0, 0, Math.PI * 2);
+  g.ellipse(ix, 2, irisW, irisH, 0, 0, Math.PI * 2);
   g.fill();
-  // 瞳孔
-  g.fillStyle = s.pupil ?? "#34193c";
+  // 虹彩のふち：ほんのり濃く
+  g.strokeStyle = "rgba(60,25,15,0.35)";
+  g.lineWidth = 7;
   g.beginPath();
-  if (s.slit) g.ellipse(side * -3, 0, w * 0.17, h * 0.8, 0, 0, Math.PI * 2);
-  else g.ellipse(side * -3, 0, w * 0.4, h * 0.46, 0, 0, Math.PI * 2);
+  g.ellipse(ix, 2, irisW - 3, irisH - 3, 0, 0, Math.PI * 2);
+  g.stroke();
+  // 瞳孔：小さめで虹彩になじませる
+  const pg = g.createRadialGradient(ix, 4, 2, ix, 4, w * 0.3);
+  pg.addColorStop(0, s.pupil ?? "#34193c");
+  pg.addColorStop(0.7, s.pupil ?? "#34193c");
+  pg.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = pg;
+  g.beginPath();
+  if (s.slit) g.ellipse(ix, 0, w * 0.17, h * 0.8, 0, 0, Math.PI * 2);
+  else g.ellipse(ix, 4, w * 0.3, h * 0.34, 0, 0, Math.PI * 2);
   g.fill();
   // 虹彩の下側のきらめきリング
-  const ring = g.createRadialGradient(side * -3, h * 0.55, 2, side * -3, h * 0.55, w * 0.7);
-  ring.addColorStop(0, "rgba(255,240,255,0.55)");
+  const ring = g.createRadialGradient(ix, h * 0.6, 2, ix, h * 0.6, w * 0.7);
+  ring.addColorStop(0, "rgba(255,240,255,0.5)");
   ring.addColorStop(1, "rgba(255,240,255,0)");
   g.fillStyle = ring;
   g.fillRect(-w, 0, w * 2, h);
-  // 上まぶたの影
-  const lid = g.createLinearGradient(0, -h, 0, -h * 0.1);
-  lid.addColorStop(0, "rgba(60,25,70,0.65)");
-  lid.addColorStop(1, "rgba(60,25,70,0)");
+  // 上まぶたの影（黒目の上をすこし隠すように）
+  const lid = g.createLinearGradient(0, -h, 0, -h * 0.25);
+  lid.addColorStop(0, "rgba(60,25,30,0.55)");
+  lid.addColorStop(1, "rgba(60,25,30,0)");
   g.fillStyle = lid;
-  g.fillRect(-w, -h, w * 2, h * 0.9);
-  // ハイライト（大きいのと小さいの）
+  g.fillRect(-w, -h * 1.2, w * 2, h);
+  // ハイライト：上に大きく 1 つ、下に小さく 1 つ。両目とも同じ側（左上・右下）
   g.fillStyle = "#ffffff";
   g.beginPath();
-  g.ellipse(-side * 6 - w * 0.22, -h * 0.34, w * 0.27, h * 0.22, 0, 0, Math.PI * 2);
+  g.ellipse(-w * 0.28, -h * 0.4, w * 0.25, h * 0.2, 0, 0, Math.PI * 2);
   g.fill();
   g.beginPath();
-  g.ellipse(side * 6 + w * 0.3, h * 0.4, w * 0.12, h * 0.1, 0, 0, Math.PI * 2);
+  g.ellipse(w * 0.26, h * 0.42, w * 0.1, h * 0.085, 0, 0, Math.PI * 2);
   g.fill();
   if (s.sparkle) {
-    // 小さな星のきらり
     g.beginPath();
-    const sx = side * 6 + w * 0.34;
+    const sx = w * 0.3;
     const sy = -h * 0.12;
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4;
-      const r = i % 2 === 0 ? w * 0.2 : w * 0.06;
+      const r = i % 2 === 0 ? w * 0.14 : w * 0.045;
       g.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
     }
     g.closePath();
     g.fill();
   }
   g.restore();
-  // 上まぶたの太い線
-  g.strokeStyle = INK;
-  g.lineCap = "round";
-  g.lineWidth = 17;
-  g.beginPath();
-  g.ellipse(0, 0, w, h, 0, Math.PI * 1.04, Math.PI * 1.96);
-  g.stroke();
-  // まつげ
-  g.lineWidth = 10;
-  for (let i = 0; i < s.lash; i++) {
-    const a = Math.PI * (side > 0 ? 1.82 - i * 0.14 : 1.18 + i * 0.14);
-    const x0 = Math.cos(a) * w;
-    const y0 = Math.sin(a) * h;
-    g.beginPath();
-    g.moveTo(x0, y0);
-    g.lineTo(x0 + side * (24 + i * 4), y0 - 16 + i * 5);
-    g.stroke();
+  // 上まつ毛：真ん中が太く端が細い線。目尻側を少しはねあげる
+  g.fillStyle = INK;
+  const N = 28;
+  const outer: [number, number][] = [];
+  const inner: [number, number][] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N; // 0 = 目頭 → 1 = 目尻
+    const x = -side * w * Math.cos(Math.PI * t);
+    const y = 6 - TOPH * Math.sin(Math.PI * t);
+    const th2 = 4 + 20 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.85)) ** 1.1;
+    const nx = (x / w) * 0.6;
+    const ny = -Math.sin(Math.PI * t) - 0.3;
+    const nl = Math.hypot(nx, ny) || 1;
+    outer.push([x + (nx / nl) * th2 * 0.75, y + (ny / nl) * th2]);
+    inner.push([x - (nx / nl) * th2 * 0.1, y - (ny / nl) * th2 * 0.1]);
   }
-  // 下まぶたの淡い線
-  g.strokeStyle = "rgba(160,110,130,0.5)";
+  g.beginPath();
+  outer.forEach(([x, y]) => g.lineTo(x, y));
+  const [ex, ey2] = outer[outer.length - 1];
+  g.lineTo(ex + side * 26, ey2 - 20);
+  g.lineTo(ex + side * 2, ey2 + 14);
+  for (let i = inner.length - 1; i >= 0; i--) g.lineTo(inner[i][0], inner[i][1]);
+  g.closePath();
+  g.fill();
+  // 下まぶた：目尻寄りに短く淡い線だけ
+  g.strokeStyle = "rgba(160,110,120,0.45)";
+  g.lineCap = "round";
   g.lineWidth = 5;
   g.beginPath();
-  g.ellipse(0, 0, w, h, 0, Math.PI * 0.16, Math.PI * 0.84);
+  g.moveTo(side * w * 0.1, 6 + BOTH);
+  g.bezierCurveTo(side * w * 0.45, 6 + BOTH * 0.97, side * w * 0.8, 6 + BOTH * 0.7, side * w * 0.95, 6 + BOTH * 0.3);
   g.stroke();
   g.restore();
 }
@@ -155,7 +183,7 @@ export function paintFace(closed: boolean, style: FaceStyle = "a", opts?: FaceOp
     a: { ey: 440, gap: 205, eye: { w: 120, h: 158, tilt: 0, iris: ["#5b3f9a", "#c680cf"], sparkle: false, lash: 1 }, brow: 0, blush: 0.55 },
     b: { ey: 448, gap: 208, eye: { w: 136, h: 142, tilt: 0, iris: ["#4a58b0", "#86b4ee"], sparkle: true, lash: 0 }, brow: 0.05, blush: 0.65 },
     c: { ey: 440, gap: 215, eye: { w: 130, h: 122, tilt: 0.2, iris: ["#7a4a8c", "#e49bb8"], sparkle: false, lash: 2 }, brow: -0.12, blush: 0.75 },
-    s: { ey: 440, gap: 214, eye: { w: 150, h: 184, tilt: 0, iris: ["#6a3f28", "#c98a58"], sparkle: true, lash: 2, pupil: "#2a1710" }, brow: 0.08, blush: 0.8 },
+    s: { ey: 440, gap: 242, eye: { w: 136, h: 158, tilt: 0.05, iris: ["#6a3f28", "#c98a58"], sparkle: true, lash: 2, pupil: "#2a1710" }, brow: 0.08, blush: 0.8 },
   };
   const sp0 = specs[style];
   const sp = { ...sp0, eye: { ...sp0.eye }, blush: opts?.blush ?? sp0.blush };
