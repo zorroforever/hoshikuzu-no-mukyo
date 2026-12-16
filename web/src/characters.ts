@@ -1123,7 +1123,7 @@ function jaggedCapEdge(geo: THREE.SphereGeometry, len: number, seed: number): TH
     const a = Math.atan2(x, z); // 0 = 正面
     const mask = 1 - Math.min(1, Math.max(0, (Math.abs(a) - 1.15) / 0.5));
     const saw = Math.abs(Math.sin(a * 5.3 + seed)) * 0.6 + Math.abs(Math.sin(a * 11.1 + seed * 2)) * 0.4;
-    const d = mask * (0.14 + 0.12 * saw);
+    const d = mask * (0.07 + 0.05 * saw);
     const th2 = (th * (len - d)) / len;
     const k = Math.sin(th2) / sinT;
     p.setXYZ(i, x * k, r * Math.cos(th2), z * k);
@@ -1157,7 +1157,7 @@ function buildPlayer(): Character {
   const E: Ell = { r: R, sx: 1.04, sy: 0.95, sz: 0.98 };
   const chin = (v: THREE.Vector3): THREE.Vector3 => {
     const k = Math.min(1, Math.max(0, -v.y / (R * 0.95)));
-    const f = (1 - 0.2 * Math.pow(k, 1.45)) * (1 + 0.045 * Math.sin(Math.PI * k));
+    const f = (1 - 0.1 * Math.pow(k, 2.1)) * (1 + 0.065 * Math.sin(Math.PI * k));
     v.x *= f;
     v.z *= f;
     return v;
@@ -1231,10 +1231,10 @@ function buildPlayer(): Character {
     if (bangs === 1) {
       // 中分けのシースルー：分け目から左右へ流れ、中ほどが長く外側は頬へ。細い毛束をまぜる
       const half: B[] = [
-        [0.05, 0.2, 0.3, 0.06, 0.04, 1.1],
-        [0.2, 0.36, 0.22, 0.1, 0.05, 1.105],
-        [0.33, 0.43, 0.3, 0.045, 0.04, 1.1],
-        [0.42, 0.6, 0.25, 0.1, 0.05, 1.105],
+        [0.03, 0.1, 0.34, 0.07, 0.04, 1.1],
+        [0.12, 0.24, 0.26, 0.1, 0.05, 1.105],
+        [0.3, 0.4, 0.31, 0.045, 0.04, 1.1],
+        [0.38, 0.55, 0.27, 0.1, 0.05, 1.105],
         [0.64, 0.84, 0.15, 0.1, 0.05, 1.105],
         [0.88, 1.08, 0.02, 0.09, 0.045, 1.11],
       ];
@@ -1262,7 +1262,7 @@ function buildPlayer(): Character {
         [0.25, 0.55, 0.36, 0.09, 0.04, 1.085],
       ];
     }
-    for (const [l0, l1, e, W, t, k] of list) addStrand(strand(l0 * 0.9, 1.05, l1, e, k - 0.02, k, 0.014), W, t, 0.0);
+    for (const [l0, l1, e, W, t, k] of list) addStrand(strand(l0 * 0.9, 1.05, l1, e, k - 0.02, k, 0.014), W, t, bangs === 1 ? 0.16 : 0.0);
   }
   for (const s of [-1, 1]) addStrand(strand(s * 1.0, 1.0, s * 1.16, -0.18, 1.085, 1.11, 0.012), 0.085, 0.045, 0.0);
   // 顔まわりの髪（耳のうしろから肩の前へ）：頭の丸みにそってから、むねのあたりまで波うって垂れる
