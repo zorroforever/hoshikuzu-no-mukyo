@@ -39,6 +39,28 @@ export interface FaceOpts {
 
 const INK = "#4a2f3d";
 
+/**
+ * 主人公（顔 "s"）の目の縦横比の案。aspect = まぶたの外形の高さ ÷ 幅（≒ 1.94h ÷ 2w）。
+ * 両目の内側の間は目の幅の約 0.78 倍になるよう gap = 1.78w。開発用に URL の `?eye=A|B|C` で切り替えられる。
+ */
+export const EYE_VARIANTS = {
+  A: { w: 150, h: 155, tilt: 0.05, gap: 267 }, // 約 1.00：まんまる
+  B: { w: 156, h: 145, tilt: 0.07, gap: 278 }, // 約 0.90：やや横長
+  C: { w: 160, h: 132, tilt: 0.12, gap: 285 }, // 約 0.80：横長・たれ目ぎみ
+} as const;
+export type EyeVariant = keyof typeof EYE_VARIANTS;
+const DEFAULT_EYE: EyeVariant = "B";
+function currentEye(): (typeof EYE_VARIANTS)[EyeVariant] {
+  let k: string | null = null;
+  try {
+    k = new URLSearchParams(globalThis.location?.search ?? "").get("eye");
+  } catch {
+    k = null;
+  }
+  const key = (k && k.toUpperCase() in EYE_VARIANTS ? k.toUpperCase() : DEFAULT_EYE) as EyeVariant;
+  return EYE_VARIANTS[key];
+}
+
 function eye(g: CanvasRenderingContext2D, cx: number, cy: number, side: -1 | 1, closed: boolean, s: EyeSpec): void {
   const { w, h } = s;
   g.save();
@@ -78,8 +100,8 @@ function eye(g: CanvasRenderingContext2D, cx: number, cy: number, side: -1 | 1, 
   g.fillRect(-w * 1.1, -h * 1.2, w * 2.2, h * 2.4);
   // 黒目（虹彩）：上下のまぶたにぴったり接する（上下に白を見せない）。上が濃く下が明るい
   const ix = side * -2;
-  const irisW = w * 0.8;
-  const irisH = h * 1.16;
+  const irisW = w * 0.92;
+  const irisH = h * 1.08;
   const grad = g.createLinearGradient(0, -h, 0, h);
   grad.addColorStop(0, s.iris[0]);
   grad.addColorStop(0.55, s.iris[1]);
@@ -179,11 +201,12 @@ export function paintFace(closed: boolean, style: FaceStyle = "a", opts?: FaceOp
   const g = c.getContext("2d")!;
   g.clearRect(0, 0, FACE_W, FACE_H);
   const cx = FACE_W / 2;
+  const EV = currentEye();
   const specs: Record<FaceStyle, { ey: number; gap: number; eye: EyeSpec; brow: number; blush: number }> = {
     a: { ey: 440, gap: 205, eye: { w: 120, h: 158, tilt: 0, iris: ["#5b3f9a", "#c680cf"], sparkle: false, lash: 1 }, brow: 0, blush: 0.55 },
     b: { ey: 448, gap: 208, eye: { w: 136, h: 142, tilt: 0, iris: ["#4a58b0", "#86b4ee"], sparkle: true, lash: 0 }, brow: 0.05, blush: 0.65 },
     c: { ey: 440, gap: 215, eye: { w: 130, h: 122, tilt: 0.2, iris: ["#7a4a8c", "#e49bb8"], sparkle: false, lash: 2 }, brow: -0.12, blush: 0.75 },
-    s: { ey: 440, gap: 242, eye: { w: 136, h: 158, tilt: 0.05, iris: ["#6a3f28", "#c98a58"], sparkle: true, lash: 2, pupil: "#2a1710" }, brow: 0.08, blush: 0.8 },
+    s: { ey: 440, gap: EV.gap, eye: { w: EV.w, h: EV.h, tilt: EV.tilt, iris: ["#6a3f28", "#c98a58"], sparkle: true, lash: 2, pupil: "#2a1710" }, brow: 0.08, blush: 0.8 },
   };
   const sp0 = specs[style];
   const sp = { ...sp0, eye: { ...sp0.eye }, blush: opts?.blush ?? sp0.blush };
