@@ -1,8 +1,17 @@
 import * as THREE from "three";
-import { buildWorld, groundY } from "./world";
 import { loadHeroine, loadCat, DEFAULT_CAT, DEFAULT_FACE, type Character, type CatVariant, type FaceVariant } from "./characters";
 import { makeClouds, makeSky, makeStardust, HORIZON } from "./sky";
 import { makePost } from "./post";
+import { createCore } from "./core";
+import { mountUi } from "./ui";
+import type { Ui, UiHost, Spot } from "./ui/types";
+import type { AreaView } from "./areas/types";
+import { walkable } from "./areas/types";
+import { buildHomeExterior, buildHomeInterior } from "./areas/home";
+import { buildTown } from "./areas/town";
+import { buildForest, buildPond, buildWaterfall, buildSnow } from "./areas/nature";
+import { NpcActors, FACE_OF } from "./npcActors";
+import { buildHeroineFor } from "./characters";
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
 renderer.toneMapping = THREE.NeutralToneMapping;
@@ -47,11 +56,14 @@ scene.add(clouds);
   scene.environmentIntensity = 0.3;
 }
 
-const world = buildWorld();
-scene.add(world.root);
 
 const dust = makeStardust();
 scene.add(dust);
+
+// ---- core とセーブ
+const core = createCore();
+const loaded = core.state.load();
+if (!loaded) core.state.newGame();
 
 // ---- キャラクター
 // 案の切り替え：?cat=a|b|c&face=a|b|c（開発中は window.__setCat('b') / __setFace('c') でも）
@@ -62,11 +74,38 @@ const FACES = ["a", "b", "c"] as const;
 let heroine: Character = await loadHeroine(pick(qs.get("face"), FACES, DEFAULT_FACE) as FaceVariant);
 let cat: Character = await loadCat(pick(qs.get("cat"), CATS, DEFAULT_CAT) as CatVariant);
 let player = heroine.root;
-player.position.set(0.9, groundY(0.9, 3.4), 3.4);
 scene.add(player);
-cat.root.position.set(-1.7, groundY(-1.7, 1.9), 1.9);
-cat.root.rotation.y = 0.55;
 scene.add(cat.root);
+const CAT_POS = { x: -1.7, z: 1.9 };
+cat.root.rotation.y = 0.55;
+cat.root.visible = false;
+
+const actors = new NpcActors(core, scene);
+
+// ---- エリア
+const BUILDERS: Record<string, () => AreaView> = {
+  home_interior: buildHomeInterior,
+  home_exterior: buildHomeExterior,
+  town: buildTown,
+  forest: buildForest,
+  pond: buildPond,
+  waterfall: buildWaterfall,
+  snow_mountain: buildSnow,
+};
+const areaCache = new Map<string, AreaView>();
+function getArea(id: string): AreaView {
+  let a = areaCache.get(id);
+  if (!a) {
+    a = BUILDERS[id]!();
+    areaCache.set(id, a);
+  }
+  return a;
+}
+let area: AreaView | null = null;
+let transitioning = false;
+let exitArmed = false;
+let armAt = 0;
+let inputEnabled = true;
 
 // ---- カメラ（長めのレンズで箱庭らしく）
 const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 400);
@@ -89,56 +128,157 @@ function resize(): void {
 window.addEventListener("resize", resize);
 resize();
 
-// ---- 操作
+// ---- 暗転
+const fade = document.createElement("div");
+fade.style.cssText = "position:fixed;inset:0;background:#2a2140;opacity:0;pointer-events:none;transition:opacity .3s;z-index:5;display:flex;align-items:center;justify-content:center;color:#fff;font:600 22px system-ui,'Noto Sans JP',sans-serif;letter-spacing:.2em";
+document.body.appendChild(fade);
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
 const keys = new Set<string>();
-window.addEventListener("keydown", (e) => keys.add(e.code));
+let facing = Math.PI;
+const vel = new THREE.Vector3();
+// ---- UI
+const ui: Ui = mountUi(core, {
+  setInputEnabled(on) {
+    inputEnabled = on;
+    if (!on) keys.clear();
+  },
+  currentAreaId: () => area?.id ?? "",
+  async teleport(areaId, spawnId) {
+    if (!BUILDERS[areaId] || !getArea(areaId).spawns[spawnId]) return false;
+    await enterArea(areaId, spawnId, { teleport: true });
+    return true;
+  },
+} satisfies UiHost);
+core.npc.canStartInteraction = ((orig) => () => orig() && inputEnabled && !transitioning)(core.npc.canStartInteraction);
+
+const PER_AREA_CAM: Record<string, { pitch: number; dist: number }> = {
+  home_interior: { pitch: 0.62, dist: 9.5 },
+};
+
+/** エリアへ入る。from のエリアは片付け、spawnId の位置に主人公を置く。 */
+async function enterArea(id: string, spawnId: string, o: { fade?: boolean; teleport?: boolean; pos?: [number, number] } = {}): Promise<void> {
+  if (transitioning) return;
+  transitioning = true;
+  const doFade = o.fade !== false;
+  if (doFade) {
+    fade.textContent = core.graph.areaName(id);
+    fade.style.opacity = "1";
+    await sleep(320);
+  }
+  if (area) {
+    actors.reportAll();
+    core.npc.onAreaLeaving();
+    core.quests.onAreaLeaving();
+    actors.clear();
+    scene.remove(area.root);
+  }
+  const next = getArea(id);
+  area = next;
+  scene.add(next.root);
+  actors.setArea(next);
+  const sp = next.spawns[spawnId] ?? Object.values(next.spawns)[0]!;
+  let x = sp.x;
+  let z = sp.z;
+  let yaw = sp.yaw;
+  if (o.pos && walkable(next, o.pos[0], o.pos[1], 0.3)) {
+    [x, z] = o.pos;
+  }
+  vel.set(0, 0, 0);
+  player.position.set(x, next.groundY(x, z), z);
+  facing = yaw;
+  player.rotation.y = yaw;
+  cat.root.visible = id === "home_exterior";
+  cat.root.position.set(CAT_POS.x, next.groundY(CAT_POS.x, CAT_POS.z), CAT_POS.z);
+  const pc = PER_AREA_CAM[id] ?? { pitch: 0.34, dist: 7.6 };
+  orbit.pitch = pc.pitch;
+  orbit.dist = pc.dist;
+  orbit.yaw = 0;
+  camPos.copy(player.position).add(new THREE.Vector3(0, 3, orbit.dist));
+  camLook.copy(player.position).add(new THREE.Vector3(0, 0.75, 0));
+  actors.player.copy(player.position);
+  exitArmed = false;
+  armAt = time + 0.8;
+  core.state.setFlag("player_area", id);
+  core.state.setFlag("player_x", x);
+  core.state.setFlag("player_z", z);
+  core.npc.setPlayerArea(id);
+  if (o.teleport) core.npc.onTeleported(id);
+  core.quests.onAreaChanged(id, [x, z]);
+  core.state.save();
+  if (doFade) {
+    await sleep(60);
+    fade.style.opacity = "0";
+  }
+  transitioning = false;
+}
+
+// ---- 操作
+const typing = (e: Event): boolean => {
+  const t = e.target as HTMLElement | null;
+  return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+};
+let interactQueued = false;
+window.addEventListener("keydown", (e) => {
+  if (typing(e)) return;
+  if (!inputEnabled) return;
+  keys.add(e.code);
+  if (e.code === "KeyE" && !e.repeat) interactQueued = true;
+});
 window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("blur", () => keys.clear());
 let dragging = false;
 window.addEventListener("pointerdown", (e) => {
+  if (!inputEnabled) return;
+  const t = e.target as HTMLElement | null;
+  if (t && t !== renderer.domElement) return;
   if (e.button === 2 || e.button === 0) dragging = true;
 });
 window.addEventListener("pointerup", () => (dragging = false));
 window.addEventListener("pointermove", (e) => {
-  if (!dragging) return;
+  if (!dragging || !inputEnabled) return;
   orbit.yaw -= e.movementX * 0.006;
-  orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + e.movementY * 0.004, 0.08, 0.9);
+  orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + e.movementY * 0.004, 0.08, 1.1);
 });
 window.addEventListener("contextmenu", (e) => e.preventDefault());
-window.addEventListener("wheel", (e) => (orbit.dist = THREE.MathUtils.clamp(orbit.dist + e.deltaY * 0.005, 3.5, 14)));
+window.addEventListener("wheel", (e) => {
+  if (!inputEnabled) return;
+  const t = e.target as HTMLElement | null;
+  if (t && t !== renderer.domElement) return;
+  orbit.dist = THREE.MathUtils.clamp(orbit.dist + e.deltaY * 0.005, 3.5, 16);
+});
 
-const vel = new THREE.Vector3();
-let facing = Math.PI;
-const hb = world.house.blocker;
+const UP = new THREE.Vector3(0, 1, 0);
 function stepPlayer(dt: number): number {
+  const a = area;
+  if (!a) return 0;
   let ix = 0;
   let iz = 0;
-  if (keys.has("KeyW") || keys.has("ArrowUp")) iz -= 1;
-  if (keys.has("KeyS") || keys.has("ArrowDown")) iz += 1;
-  if (keys.has("KeyA") || keys.has("ArrowLeft")) ix -= 1;
-  if (keys.has("KeyD") || keys.has("ArrowRight")) ix += 1;
-  if (keys.has("KeyQ")) orbit.yaw += dt * 1.6;
-  if (keys.has("KeyE")) orbit.yaw -= dt * 1.6;
+  const live = inputEnabled && !transitioning;
+  if (live) {
+    if (keys.has("KeyW") || keys.has("ArrowUp")) iz -= 1;
+    if (keys.has("KeyS") || keys.has("ArrowDown")) iz += 1;
+    if (keys.has("KeyA") || keys.has("ArrowLeft")) ix -= 1;
+    if (keys.has("KeyD") || keys.has("ArrowRight")) ix += 1;
+    if (keys.has("KeyQ")) orbit.yaw += dt * 1.6;
+    if (keys.has("KeyR")) orbit.yaw -= dt * 1.6;
+  }
   const dir = new THREE.Vector3(ix, 0, iz);
   if (dir.lengthSq() > 0) {
-    dir.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), orbit.yaw);
+    dir.normalize().applyAxisAngle(UP, orbit.yaw);
     vel.lerp(dir.multiplyScalar(2.6), Math.min(1, dt * 10));
   } else {
     vel.lerp(new THREE.Vector3(), Math.min(1, dt * 10));
   }
-  const nx = player.position.x + vel.x * dt;
-  const nz = player.position.z + vel.z * dt;
-  const worldZ = nz + 6 - 6; // 家の座標は z=-6 が中心
-  void worldZ;
-  const inHouse = nx > hb.minX && nx < hb.maxX && nz > hb.minZ - 6 && nz < hb.maxZ - 6;
-  if (!inHouse && Math.abs(nx) < 11.4 && nz < 8.1 + 0 && nz > -14) {
-    player.position.x = nx;
-    player.position.z = nz;
-  } else if (!inHouse && nz >= 8.1 && nz < 24 && Math.abs(nx - 0.7) < 2.0) {
-    // 門のところは通れる
-    player.position.x = nx;
-    player.position.z = nz;
-  }
-  player.position.y = groundY(player.position.x, player.position.z);
+  const p = player.position;
+  const nx = p.x + vel.x * dt;
+  const nz = p.z + vel.z * dt;
+  if (walkable(a, nx, nz)) {
+    p.x = nx;
+    p.z = nz;
+  } else if (walkable(a, nx, p.z)) p.x = nx;
+  else if (walkable(a, p.x, nz)) p.z = nz;
+  p.y = a.groundY(p.x, p.z);
   const speed = vel.length();
   if (speed > 0.15) {
     const target = Math.atan2(vel.x, vel.z);
@@ -172,8 +312,66 @@ function updateCamera(dt: number): void {
   camera.position.copy(camPos);
   camera.lookAt(camLook);
 }
-camPos.copy(player.position).add(new THREE.Vector3(0, 3, 7.6));
-camLook.copy(player.position).add(new THREE.Vector3(0, 0.75, 0));
+
+// ---- 近くのもの（調べる場所・ヒロイン）
+type Target = { kind: "spot"; spot: Spot; text: string } | { kind: "talk"; id: string; text: string };
+let target: Target | null = null;
+let hintShown: string | null = null;
+function findTarget(): Target | null {
+  if (!area || transitioning || !inputEnabled || ui.isOpen()) return null;
+  const p = player.position;
+  let best: Target | null = null;
+  let bestD = Infinity;
+  for (const s of area.spots) {
+    const d = Math.hypot(p.x - s.x, p.z - s.z);
+    if (d < s.r && d < bestD) {
+      bestD = d;
+      best = { kind: "spot", spot: s.spot, text: `E：${s.label}` };
+    }
+  }
+  for (const id of actors.ids()) {
+    const d = actors.distToPlayer(id);
+    if (d < 2.0 && d < bestD + 0.5) {
+      bestD = d;
+      best = { kind: "talk", id, text: `E：${core.npc.heroineName(id)}に話しかける` };
+    }
+  }
+  return best;
+}
+
+function checkExits(): void {
+  if (!area || transitioning) return;
+  const p = player.position;
+  let inside = false;
+  for (const e of area.exits) {
+    if (Math.hypot(p.x - e.x, p.z - e.z) < e.r) {
+      inside = true;
+      if (exitArmed && time > armAt) {
+        const spawn = core.graph.arriveSpawn(area.id, e.to);
+        void enterArea(e.to, spawn);
+        return;
+      }
+    }
+  }
+  if (!inside && time > armAt) exitArmed = true;
+}
+
+// ---- 位置の保存
+let saveAcc = 0;
+function persist(dt: number): void {
+  saveAcc += dt;
+  if (saveAcc < 4 || transitioning || !area) return;
+  saveAcc = 0;
+  core.state.setFlag("player_x", +player.position.x.toFixed(2));
+  core.state.setFlag("player_z", +player.position.z.toFixed(2));
+  core.state.save();
+}
+window.addEventListener("pagehide", () => {
+  if (!area) return;
+  core.state.setFlag("player_x", +player.position.x.toFixed(2));
+  core.state.setFlag("player_z", +player.position.z.toFixed(2));
+  core.state.save();
+});
 
 // ---- ループ
 const clock = new THREE.Clock();
@@ -184,8 +382,29 @@ function frame(): void {
   if (!frozen) time += dt;
   const speed = stepPlayer(dt);
   heroine.update(dt, time, speed);
-  cat.update(dt, time, 0);
-  world.update(time);
+  if (cat.root.visible) cat.update(dt, time, 0);
+  if (area) area.update(time, dt, player.position);
+  if (!frozen) {
+    actors.player.copy(player.position);
+    core.npc.advance(dt);
+    actors.update(dt, time);
+  }
+  checkExits();
+  if (interactQueued) {
+    interactQueued = false;
+    if (target && !ui.isOpen() && inputEnabled && !transitioning) {
+      if (target.kind === "spot") ui.open(target.spot);
+      else ui.talk(target.id);
+    }
+  }
+  target = findTarget();
+  const text = target?.text ?? null;
+  if (text !== hintShown) {
+    hintShown = text;
+    ui.hint(text);
+  }
+  ui.update(dt);
+  persist(dt);
   dust.tick(time, player.position);
   (clouds.userData.update as (t: number) => void)(time);
   // 太陽は影を主人公のまわりに追従させる
@@ -195,27 +414,50 @@ function frame(): void {
   updateCamera(dt);
   post.render();
 }
+
+// ---- 開始位置
+{
+  const saved = String(core.state.getFlag("player_area", ""));
+  const id = loaded && BUILDERS[saved] ? saved : "home_interior";
+  const px = core.state.getFlag("player_x", Number.NaN);
+  const pz = core.state.getFlag("player_z", Number.NaN);
+  const pos = loaded && id === saved && typeof px === "number" && typeof pz === "number" && Number.isFinite(px) && Number.isFinite(pz) ? ([px, pz] as [number, number]) : undefined;
+  await enterArea(id, id === "home_interior" ? "door" : (Object.keys(getArea(id).spawns)[0] ?? ""), { fade: false, pos });
+}
 renderer.setAnimationLoop(frame);
 
-// ---- 画面写真（開発用）：?shot で自動撮影、または window.__shoot(name, view)
+// ---- 画面写真（開発用）：window.__shoot(name, view)
+const V3 = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 const VIEWS: Record<string, () => { pos: THREE.Vector3; look: THREE.Vector3; fov: number }> = {
-  wide: () => ({ pos: new THREE.Vector3(6.2, 4.4, 15.5), look: new THREE.Vector3(-0.2, 2.1, -2.5), fov: 36 }),
+  wide: () => {
+    if (area?.id === "home_exterior") return { pos: V3(6.2, 4.4, 15.5), look: V3(-0.2, 2.1, -2.5), fov: 36 };
+    if (area?.id === "home_interior") return { pos: V3(0, 8.5, 12.5), look: V3(0, 0.8, 0), fov: 36 };
+    const b = area!.bounds;
+    const cx = (b.minX + b.maxX) / 2;
+    const cz = (b.minZ + b.maxZ) / 2;
+    return { pos: V3(cx + 5, 20, b.maxZ + 17), look: V3(cx, 0, cz + 1), fov: 40 };
+  },
   heroine: () => {
     const p = player.position;
-    return { pos: p.clone().add(new THREE.Vector3(1.5, 1.35, 3.1)), look: p.clone().add(new THREE.Vector3(0, 0.88, 0)), fov: 30 };
+    return { pos: p.clone().add(V3(1.5, 1.35, 3.1)), look: p.clone().add(V3(0, 0.88, 0)), fov: 30 };
   },
   cat: () => {
     const p = cat.root.position;
-    return { pos: p.clone().add(new THREE.Vector3(-0.1, 0.9, 2.3).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.55)), look: p.clone().add(new THREE.Vector3(0, 0.58, 0)), fov: 26 };
+    return { pos: p.clone().add(V3(-0.1, 0.9, 2.3).applyAxisAngle(UP, 0.55)), look: p.clone().add(V3(0, 0.58, 0)), fov: 26 };
   },
   // 顔の寄り：案の見比べ用
   catface: () => {
     const p = cat.root.position;
-    return { pos: p.clone().add(new THREE.Vector3(-0.05, 0.7, 2.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.5)), look: p.clone().add(new THREE.Vector3(0, 0.4, 0)), fov: 24 };
+    return { pos: p.clone().add(V3(-0.05, 0.7, 2.4).applyAxisAngle(UP, 0.5)), look: p.clone().add(V3(0, 0.4, 0)), fov: 24 };
   },
   face: () => {
     const p = player.position;
-    return { pos: p.clone().add(new THREE.Vector3(-0.9, 1.2, 2.4)), look: p.clone().add(new THREE.Vector3(0, 0.98, 0)), fov: 24 };
+    return { pos: p.clone().add(V3(-0.9, 1.2, 2.4)), look: p.clone().add(V3(0, 0.98, 0)), fov: 24 };
+  },
+  // 並べた 2 人（__pair で置く）
+  pair: () => {
+    const p = player.position;
+    return { pos: p.clone().add(V3(0, 1.3, 4.6)), look: p.clone().add(V3(0, 0.85, 0)), fov: 28 };
   },
 };
 type W = typeof window & {
@@ -225,18 +467,52 @@ type W = typeof window & {
   __setCat: (v: string) => Promise<string>;
   __setFace: (v: string) => Promise<string>;
   __compose: (left: string, right: string, name: string) => Promise<string>;
+  __goto: (areaId: string, spawnId?: string) => Promise<string>;
+  __core: typeof core;
+  __scene: THREE.Scene;
+  __player: () => THREE.Vector3;
+  __area: () => string;
+  __actors: () => Record<string, number[]>;
+  __pair: (a: string, b: string) => void;
+  __pairClear: () => void;
+  __ui: Ui;
+  __step: (n: number, dt?: number) => void;
+  __tp: (x: number, z: number) => void;
+};
+const dw = window as W;
+dw.__core = core;
+dw.__scene = scene;
+dw.__ui = ui;
+// 描画せずに NPC だけ進める（開発用の歩行テスト）
+dw.__step = (n, dt = 0.05) => {
+  for (let i = 0; i < n; i++) {
+    actors.player.copy(player.position);
+    core.npc.advance(dt);
+    actors.update(dt, time);
+  }
+};
+dw.__tp = (x, z) => player.position.set(x, area ? area.groundY(x, z) : 0, z);
+dw.__player = () => player.position;
+dw.__area = () => area?.id ?? "";
+dw.__actors = () => Object.fromEntries(actors.ids().map((id) => [id, actors.position(id)!.toArray().map((v) => +v.toFixed(2))]));
+dw.__goto = async (areaId, spawnId) => {
+  if (!BUILDERS[areaId]) return "no such area";
+  const sp = spawnId ?? Object.keys(getArea(areaId).spawns)[0]!;
+  await enterArea(areaId, sp, { fade: false });
+  return `${areaId}@${sp}`;
 };
 // 案の入れ替え（ページを読み込み直さずに見比べるための開発用）
-(window as W).__setCat = async (v) => {
+dw.__setCat = async (v) => {
   const old = cat.root;
   cat = await loadCat(v as CatVariant);
   cat.root.position.copy(old.position);
   cat.root.rotation.copy(old.rotation);
+  cat.root.visible = old.visible;
   scene.remove(old);
   scene.add(cat.root);
   return "cat=" + v;
 };
-(window as W).__setFace = async (v) => {
+dw.__setFace = async (v) => {
   const old = heroine.root;
   heroine = await loadHeroine(v as FaceVariant);
   player = heroine.root;
@@ -246,8 +522,30 @@ type W = typeof window & {
   scene.add(player);
   return "face=" + v;
 };
+const pairObjs: THREE.Object3D[] = [];
+const pairChars: Character[] = [];
+dw.__pair = (a, b) => {
+  dw.__pairClear();
+  [a, b].forEach((id, i) => {
+    const def = core.npc.defOf(id) as unknown as { look?: object };
+    const ch = buildHeroineFor(FACE_OF[id] ?? "a", def.look ?? {});
+    const p = player.position;
+    ch.root.position.set(p.x + (i === 0 ? -0.55 : 0.55), p.y, p.z);
+    ch.root.rotation.y = i === 0 ? 0.25 : -0.25;
+    scene.add(ch.root);
+    pairObjs.push(ch.root);
+    pairChars.push(ch);
+  });
+  player.visible = false;
+};
+dw.__pairClear = () => {
+  for (const o of pairObjs) scene.remove(o);
+  pairObjs.length = 0;
+  pairChars.length = 0;
+  player.visible = true;
+};
 // 2 枚の撮影画像を左右に並べて 1 枚にする（直す前／直した後）
-(window as W).__compose = async (left, right, name) => {
+dw.__compose = async (left, right, name) => {
   const load = (u: string): Promise<HTMLImageElement> =>
     new Promise((ok, ng) => {
       const im = new Image();
@@ -267,18 +565,14 @@ type W = typeof window & {
   const res = await fetch("/__save-shot?name=" + encodeURIComponent(name), { method: "POST", body: c.toDataURL("image/png") });
   return `${name}: ${res.status}`;
 };
-(window as W).__view = (v) => {
+dw.__view = (v) => {
   viewOverride = v && VIEWS[v] ? VIEWS[v]() : null;
   // 顔の寄りでは星屑の粒がレンズの前を横切ってにじむので隠す（開発用の撮影のみ）
   dust.visible = !(v === "face" || v === "catface");
 };
-(window as W).__frozen = (f) => (frozen = f);
-(window as W).__shoot = async (name, view, w = 1600, h = 900) => {
-  const prevW = window.innerWidth;
-  const prevH = window.innerHeight;
-  void prevW;
-  void prevH;
-  (window as W).__view(view);
+dw.__frozen = (f) => (frozen = f);
+dw.__shoot = async (name, view, w = 1600, h = 900) => {
+  dw.__view(view);
   renderer.setPixelRatio(1);
   renderer.setSize(w, h);
   post.setSize(w, h, 1);
@@ -291,6 +585,6 @@ type W = typeof window & {
   const data = renderer.domElement.toDataURL("image/png");
   const res = await fetch("/__save-shot?name=" + encodeURIComponent(name), { method: "POST", body: data });
   resize();
-  (window as W).__view(undefined);
+  dw.__view(undefined);
   return `${name}: ${res.status} ${data.length}`;
 };

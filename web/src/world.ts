@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { toon, toonMesh } from "./toon";
 import { fbm, rng } from "./noise";
 
-const LINE = "#6a4660";
+export const LINE = "#6a4660";
 
 // ------------------------------------------------------------------ 地形
 
@@ -32,7 +32,8 @@ export function distToPath(x: number, z: number): number {
 
 /** 地面の高さ。庭は平らで、まわりはなだらかな丘になる。 */
 export function groundY(x: number, z: number): number {
-  const r = Math.hypot(x * 0.85, (z + 2) * 0.6);
+  const xe = x > 6 ? 6 + (x - 6) * 0.4 : x; // 東（右の庭）はゆるやかにのばす
+  const r = Math.hypot(xe * 0.85, (z + 2) * 0.6);
   const hills = THREE.MathUtils.smoothstep(r, 8, 24) * (2.8 + fbm(x * 0.08 + 9, z * 0.08, 3) * 6.5);
   const rolling = (fbm(x * 0.22, z * 0.22, 3) - 0.35) * 0.32 * THREE.MathUtils.smoothstep(r, 2, 8);
   const pathFlat = 1 - THREE.MathUtils.smoothstep(distToPath(x, z), 0.9, 2.4);
@@ -79,7 +80,7 @@ function buildGround(): THREE.Mesh {
 
 // ------------------------------------------------------------------ テクスチャ
 
-function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat?: [number, number]): THREE.CanvasTexture {
+export function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat?: [number, number]): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
@@ -94,7 +95,7 @@ function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => 
   return t;
 }
 
-function plasterTex(base: string, repeat: [number, number]): THREE.CanvasTexture {
+export function plasterTex(base: string, repeat: [number, number]): THREE.CanvasTexture {
   const r = rng(5);
   return canvasTex(256, 256, (g) => {
     g.fillStyle = base;
@@ -108,7 +109,7 @@ function plasterTex(base: string, repeat: [number, number]): THREE.CanvasTexture
   }, repeat);
 }
 
-function tileTex(a: string, b: string, repeat: [number, number]): THREE.CanvasTexture {
+export function tileTex(a: string, b: string, repeat: [number, number]): THREE.CanvasTexture {
   return canvasTex(256, 256, (g) => {
     const rows = 4;
     const cols = 4;
@@ -132,7 +133,7 @@ function tileTex(a: string, b: string, repeat: [number, number]): THREE.CanvasTe
   }, repeat);
 }
 
-function stoneTex(repeat: [number, number]): THREE.CanvasTexture {
+export function stoneTex(repeat: [number, number]): THREE.CanvasTexture {
   const r = rng(9);
   return canvasTex(256, 256, (g) => {
     g.fillStyle = "#e4d9ec";
@@ -153,11 +154,11 @@ function stoneTex(repeat: [number, number]): THREE.CanvasTexture {
 
 // ------------------------------------------------------------------ 家
 
-function box(w: number, h: number, d: number, mat: THREE.Material, outline = 0.012): THREE.Mesh {
+export function box(w: number, h: number, d: number, mat: THREE.Material, outline = 0.012): THREE.Mesh {
   return toonMesh(new THREE.BoxGeometry(w, h, d), mat, outline, LINE);
 }
 
-function roundedBoxGeo(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
+export function roundedBoxGeo(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
   const s = new THREE.Shape();
   const x = -w / 2;
   const y = -h / 2;
@@ -175,7 +176,7 @@ function roundedBoxGeo(w: number, h: number, d: number, r: number): THREE.Buffer
   return g;
 }
 
-function window3(w: number, h: number, withShutters: boolean, flowers: boolean): THREE.Group {
+export function window3(w: number, h: number, withShutters: boolean, flowers: boolean): THREE.Group {
   const g = new THREE.Group();
   const frameM = toon({ color: "#fffaf2", rim: "#ffe8f2" });
   const glassM = toon({ color: "#bfe3ff", emissive: "#ffe2a8", emissiveIntensity: 0.55, rim: "#ffffff" });
@@ -428,7 +429,7 @@ function buildHouse(): House {
 
 // ------------------------------------------------------------------ 木・花・草・柵
 
-function blobGeo(r: number, seed: number, detail = 3): THREE.BufferGeometry {
+export function blobGeo(r: number, seed: number, detail = 3): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(r, detail);
   const p = g.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
@@ -443,7 +444,7 @@ function blobGeo(r: number, seed: number, detail = 3): THREE.BufferGeometry {
   return merged;
 }
 
-function smoothBlob(r: number, seed: number): THREE.BufferGeometry {
+export function smoothBlob(r: number, seed: number): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(r, 4);
   const p = g.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
@@ -458,7 +459,7 @@ function smoothBlob(r: number, seed: number): THREE.BufferGeometry {
   return welded;
 }
 
-function weld(g: THREE.BufferGeometry): THREE.BufferGeometry {
+export function weld(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const pos = g.attributes.position as THREE.BufferAttribute;
   const map = new Map<string, number>();
   const verts: number[] = [];
@@ -479,7 +480,7 @@ function weld(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return out;
 }
 
-function tintGeo(g: THREE.BufferGeometry, bottom: THREE.Color, top: THREE.Color, y0: number, y1: number): void {
+export function tintGeo(g: THREE.BufferGeometry, bottom: THREE.Color, top: THREE.Color, y0: number, y1: number): void {
   const p = g.attributes.position as THREE.BufferAttribute;
   const cols = new Float32Array(p.count * 3);
   const c = new THREE.Color();
@@ -492,7 +493,7 @@ function tintGeo(g: THREE.BufferGeometry, bottom: THREE.Color, top: THREE.Color,
   g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
 }
 
-function buildTree(x: number, z: number, seed: number, kind: "green" | "blossom", scale = 1): THREE.Group {
+export function buildTree(x: number, z: number, seed: number, kind: "green" | "blossom", scale = 1): THREE.Group {
   const t = new THREE.Group();
   const r = rng(seed);
   const trunk = new THREE.LatheGeometry(
@@ -522,7 +523,7 @@ function buildTree(x: number, z: number, seed: number, kind: "green" | "blossom"
   return t;
 }
 
-function buildBush(x: number, z: number, seed: number, color = "#8fd49e", flower?: string): THREE.Group {
+export function buildBush(x: number, z: number, seed: number, color = "#8fd49e", flower?: string): THREE.Group {
   const g = new THREE.Group();
   const geo = smoothBlob(0.62, seed);
   tintGeo(geo, new THREE.Color(color).multiplyScalar(0.85), new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.25), -0.5, 0.6);
@@ -562,7 +563,7 @@ function buildFlowers(): THREE.Group {
   const stem = new THREE.CylinderGeometry(0.008, 0.01, 0.3, 5);
   stem.translate(0, -0.15, 0);
   const headMat = toon({ color: "#ffffff", rim: "#ffffff" });
-  const N = 520;
+  const N = 760;
   const heads = new THREE.InstancedMesh(head, headMat, N);
   const centers = new THREE.InstancedMesh(center, toon({ color: "#ffd860", rim: "#fff" }), N);
   const stems = new THREE.InstancedMesh(stem, toon({ color: "#7cc78e", rim: "#e9ffd6" }), N);
@@ -585,6 +586,7 @@ function buildFlowers(): THREE.Group {
   const clumps: [number, number, number, number][] = [
     [-3.4, -1.2, 1.3, 40], [3.6, -0.8, 1.2, 36], [-2.4, 4.8, 1.4, 38], [3.1, 5.2, 1.3, 36], [-6.2, 1.5, 2.0, 55], [6.4, 3.0, 2.0, 55],
     [-2.8, -3.0, 1.0, 30], [2.9, -3.1, 1.0, 28], [-8.0, -2.0, 2.2, 40], [8.4, -1.0, 2.0, 38], [-1.4, 9.2, 1.4, 22], [3.2, 9.6, 1.3, 22],
+    [13.5, 6.5, 2.0, 40], [9.5, 7.5, 1.6, 30], [14.5, -1.0, 2.2, 45], [9.0, -7.0, 1.8, 36], [13.0, -5.0, 1.6, 30], [6.0, 0.5, 1.4, 26],
   ];
   for (const [cx, cz, rad, count] of clumps) {
     const dom = cols[Math.floor(r() * cols.length)];
@@ -619,7 +621,7 @@ function buildGrass(): THREE.InstancedMesh {
     tuft.push(b);
   }
   const geo = mergeGeometries(tuft)!;
-  const N = 3600;
+  const N = 5600;
   const im = new THREE.InstancedMesh(geo, toon({ color: "#ffffff", rim: "#f6ffd0", rimStrength: 0.3 }), N);
   const r = rng(808);
   const m = new THREE.Matrix4();
@@ -628,8 +630,8 @@ function buildGrass(): THREE.InstancedMesh {
   const c = new THREE.Color();
   const greens = ["#9fdc9a", "#c4ee9c", "#7fcf9b", "#d6f2a0"].map((s) => new THREE.Color(s));
   while (n < N) {
-    const x = (r() - 0.5) * 36;
-    const z = (r() - 0.5) * 36 + 3;
+    const x = -14 + r() * 32;
+    const z = (r() - 0.5) * 32 + 2;
     if (distToPath(x, z) < 1.1) continue;
     if (x > -3.2 && x < 3.2 && z > -8.6 && z < -3.0) continue; // 家の下
     q.setFromEuler(new THREE.Euler(0, r() * 6, 0));
@@ -644,6 +646,9 @@ function buildGrass(): THREE.InstancedMesh {
   return im;
 }
 
+export const FENCE_Z = 9.5;
+export const FENCE_X1 = 17;
+
 function buildFence(): THREE.Group {
   const g = new THREE.Group();
   const picketShape = new THREE.Shape();
@@ -656,10 +661,10 @@ function buildFence(): THREE.Group {
   const picketGeo = new THREE.ExtrudeGeometry(picketShape, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 });
   const mat = toon({ color: "#fffdf8", rim: "#ffdcec" });
   const segs: { a: THREE.Vector3; b: THREE.Vector3 }[] = [
-    { a: new THREE.Vector3(-12, 0, 8.5), b: new THREE.Vector3(-1.9, 0, 8.5) },
-    { a: new THREE.Vector3(3.3, 0, 8.5), b: new THREE.Vector3(12, 0, 8.5) },
-    { a: new THREE.Vector3(-12, 0, 8.5), b: new THREE.Vector3(-12, 0, -5) },
-    { a: new THREE.Vector3(12, 0, 8.5), b: new THREE.Vector3(12, 0, -5) },
+    { a: new THREE.Vector3(-12, 0, FENCE_Z), b: new THREE.Vector3(-1.9, 0, FENCE_Z) },
+    { a: new THREE.Vector3(3.3, 0, FENCE_Z), b: new THREE.Vector3(FENCE_X1, 0, FENCE_Z) },
+    { a: new THREE.Vector3(-12, 0, FENCE_Z), b: new THREE.Vector3(-12, 0, -9) },
+    { a: new THREE.Vector3(FENCE_X1, 0, FENCE_Z), b: new THREE.Vector3(FENCE_X1, 0, -9) },
   ];
   const pickets: THREE.Matrix4[] = [];
   const m = new THREE.Matrix4();
@@ -698,10 +703,10 @@ function buildFence(): THREE.Group {
   // 柵の入口の門柱
   for (const x of [-1.9, 3.3]) {
     const post = toonMesh(roundedBoxGeo(0.28, 1.2, 0.28, 0.05), mat, 0.01, LINE);
-    post.position.set(x, groundY(x, 8.5) + 0.58, 8.5);
+    post.position.set(x, groundY(x, FENCE_Z) + 0.58, FENCE_Z);
     g.add(post);
     const cap = toonMesh(new THREE.SphereGeometry(0.17, 16, 12), toon({ color: "#ffd36e", rim: "#fff6cf", emissive: "#ffcf5a", emissiveIntensity: 0.3 }), 0.006, LINE);
-    cap.position.set(x, groundY(x, 8.5) + 1.3, 8.5);
+    cap.position.set(x, groundY(x, FENCE_Z) + 1.3, FENCE_Z);
     g.add(cap);
   }
   return g;
@@ -767,6 +772,12 @@ function buildPathExtras(): THREE.Group {
   }
   return g;
 }
+
+/** 庭のさえぎるもの（木・茂み・門柱・街灯）。 */
+export const YARD_CIRCLES: [number, number, number][] = [
+  [-6.8, -5.4, 0.5], [7.2, -4.2, 0.55], [-10.5, 1.0, 0.45], [11, 4.2, 0.45], [-3.4, -3.4, 0.55], [3.5, -3.4, 0.55], [-2.0, -3.3, 0.5], [2.3, -3.3, 0.5],
+  [-7.8, 3.6, 0.6], [8.0, 6.0, 0.6], [-3.2, 1.2, 0.2], [3.3, 3.8, 0.2], [2.6, 7.4, 0.25], [-4.6, -2.0, 0.6], [5.0, 2.0, 0.7],
+];
 
 export interface World {
   root: THREE.Group;
