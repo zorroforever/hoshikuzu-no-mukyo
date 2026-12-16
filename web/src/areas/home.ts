@@ -162,9 +162,9 @@ export function buildHomeInterior(): AreaView {
   const pil = furniture(1.2, 0.18, 0.5, "#ffffff", -RX + 0.9, 2.2);
   pil.position.y = 0.55;
   addBlock(-RX + 0.9, 1.4, 1.5, 2.3);
-  // 食卓（左奥）。歩く帯（x -2.2..-0.9）には置かない
-  furniture(0.9, 0.7, 0.9, "#e8c9a0", -3.3, -1.6);
-  addBlock(-3.3, -1.6, 0.9, 0.9);
+  // 食卓（左の壁ぎわ）。ドアから奥へ歩く帯（x -2.8 まわり）をふさがない
+  furniture(0.9, 0.7, 0.9, "#e8c9a0", -3.7, -0.9);
+  addBlock(-3.7, -0.9, 0.9, 0.9);
 
   // 灯り
   const warm = new THREE.PointLight("#ffd9a8", 12, 9, 2);
