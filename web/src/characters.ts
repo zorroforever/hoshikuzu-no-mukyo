@@ -226,7 +226,7 @@ export interface HeroineLook {
 }
 
 export function buildHeroineFor(face: FaceVariant, look: HeroineLook): Character {
-  if (look.design === "claude" || look.design === "codex" || look.design === "gemini") return buildAiGirl(look);
+  if (look.design === "claude" || look.design === "codex" || look.design === "gemini" || look.design === "pi") return buildAiGirl(look);
   return buildHeroine(face, look);
 }
 
@@ -1446,7 +1446,7 @@ function buildPlayer(): Character {
 // 主人公と同じ作り：約 5.5 頭身、頭は HEAD_S 倍、髪は重なる面（マントル）、やわらかい手足。
 // 3 人は同じ骨格で、服・髪・かざり・しっぽを design ごとに足す。
 
-type AiDesign = "claude" | "codex" | "gemini";
+type AiDesign = "claude" | "codex" | "gemini" | "pi";
 
 /** 点列 [r, y]（y の降順でも昇順でもよい）から、y の範囲だけ切り出した旋盤の輪郭。r は線形補間。 */
 function bandProfile(pts: [number, number][], y0: number, y1: number, grow = 0, n = 7): [number, number][] {
@@ -1615,6 +1615,7 @@ function buildAiGirl(look: HeroineLook): Character {
   const isC = design === "claude";
   const isX = design === "codex";
   const isG = design === "gemini";
+  const isP = design === "pi";
   const col = (v: string | undefined, d: string): string => v ?? d;
 
   const root = new THREE.Group();
@@ -1624,19 +1625,19 @@ function buildAiGirl(look: HeroineLook): Character {
   root.add(body);
 
   // ---- 色（heroines.json の look で上書きできる）
-  const hairRoot = col(look.hair_color, isC ? "#b4561f" : isX ? "#dfe3ee" : "#4d86f0");
-  const hairMid = col(look.hair_mid, isC ? "#c9692f" : isX ? "#eef0f8" : "#8a5ce0");
-  const hairTip = col(look.hair_tip, isC ? "#e08a45" : isX ? "#cfc6ee" : "#ff8fc8");
-  const dressC = col(look.dress_color, isC ? "#f4ecdc" : isX ? "#ffffff" : "#7b5ce6");
-  const accent = col(look.accent_color, isC ? "#e07a3a" : isX ? "#b9a6ee" : "#ffe27a");
+  const hairRoot = col(look.hair_color, isC ? "#b4561f" : isX ? "#dfe3ee" : isP ? "#c5ccdb" : "#4d86f0");
+  const hairMid = col(look.hair_mid, isC ? "#c9692f" : isX ? "#eef0f8" : isP ? "#dde2ee" : "#8a5ce0");
+  const hairTip = col(look.hair_tip, isC ? "#e08a45" : isX ? "#cfc6ee" : isP ? "#b9c0d2" : "#ff8fc8");
+  const dressC = col(look.dress_color, isC ? "#f4ecdc" : isX ? "#ffffff" : isP ? "#1e1e26" : "#7b5ce6");
+  const accent = col(look.accent_color, isC ? "#e07a3a" : isX ? "#b9a6ee" : isP ? "#f08a24" : "#ffe27a");
   const ribbonC = col(look.ribbon_color, isC ? "#26232e" : isX ? "#b9a6ee" : "#4a7fe8");
-  const shoeC = col(look.shoe_color, isC ? "#4a2e26" : isX ? "#f2f0fa" : "#6a58d8");
-  const eyeA = col(look.eye_color, isC ? "#b8631c" : isX ? "#8c78c8" : "#e0508f");
+  const shoeC = col(look.shoe_color, isC ? "#4a2e26" : isX ? "#f2f0fa" : isP ? "#f6f6f6" : "#6a58d8");
+  const eyeA = col(look.eye_color, isC ? "#b8631c" : isX ? "#8c78c8" : isP ? "#ee8a22" : "#e0508f");
   const eyeB = col(look.eye_color2, isG ? "#e0a010" : eyeA);
 
   const skin = toon({ color: SKIN, rim: "#ffc6d8", rimStrength: 0.35 });
   const mk = (c: string, emissive = "#4a4646", rim = "#e8ecff"): THREE.MeshToonMaterial => toon({ color: c, rim, rimStrength: 0.4, emissive, side: THREE.DoubleSide });
-  const dressMat = mk(dressC, isG ? "#2a2250" : isX ? "#9a98ac" : isC ? "#7a7360" : "#5e584c");
+  const dressMat = mk(dressC, isG ? "#2a2250" : isP ? "#3c3c48" : isX ? "#9a98ac" : isC ? "#7a7360" : "#5e584c");
   const whiteMat = mk("#ffffff", "#6a6666");
   const laceMat = toon({ color: "#f6f2ff", rim: "#ffffff", rimStrength: 0.3, emissive: "#363440", side: THREE.DoubleSide });
   const accentMat = mk(accent, isG ? "#a07a10" : "#331a0c", "#fff0d8");
@@ -1674,7 +1675,9 @@ function buildAiGirl(look: HeroineLook): Character {
     ? { irisL: [eyeA, "#f6c070"], low: "#ffe6bc", pupil: "#3a1c08", mouth: "calm", brow: "#8a4a2a", eyeH: 168, eyeW: 140, tilt: 0.03, blush: 0.55 }
     : isX
       ? { irisL: [eyeA, "#e6dcff"], low: "#f4eeff", pupil: "#3a2f5c", mouth: "calm", brow: "#9a98b4", eyeH: 160, eyeW: 140, tilt: -0.09, blush: 0.45 }
-      : { irisL: [eyeA, "#ffc2dc"], irisR: [eyeB, "#fff0a0"], low: "#fff4d8", pupil: "#3a1040", slit: true, mouth: "cat", brow: "#7a60c0", eyeH: 190, eyeW: 154, tilt: 0.05, blush: 0.85 };
+      : isP
+        ? { irisL: [eyeA, "#ffd28a"], low: "#fff0cc", pupil: "#3a1c08", mouth: "smile", brow: "#8a8d9c", eyeH: 160, eyeW: 138, tilt: -0.03, blush: 0.4 }
+        : { irisL: [eyeA, "#ffc2dc"], irisR: [eyeB, "#fff0a0"], low: "#fff4d8", pupil: "#3a1040", slit: true, mouth: "cat", brow: "#7a60c0", eyeH: 190, eyeW: 154, tilt: 0.05, blush: 0.85 };
   const faceOpen = paintFace(false, "s", faceOpts);
   const faceShut = paintFace(true, "s", faceOpts);
   const patchGeo = new THREE.SphereGeometry(R * 1.003, 48, 28, Math.PI / 2 - 0.86, 1.72, 1.0, 1.22);
@@ -1691,9 +1694,9 @@ function buildAiGirl(look: HeroineLook): Character {
   }
 
   // ---- 髪
-  const shineC = isX ? "rgba(255,255,255,0.7)" : isG ? "rgba(255,230,255,0.5)" : "rgba(255,200,150,0.55)";
-  const streakC = isX ? "rgba(120,120,160,0.16)" : isG ? "rgba(60,40,120,0.2)" : "rgba(110,40,20,0.2)";
-  const rimH = isX ? "#e8e4ff" : isG ? "#ffd0f0" : "#ffd7b4";
+  const shineC = isX || isP ? "rgba(255,255,255,0.7)" : isG ? "rgba(255,230,255,0.5)" : "rgba(255,200,150,0.55)";
+  const streakC = isX || isP ? "rgba(120,120,160,0.16)" : isG ? "rgba(60,40,120,0.2)" : "rgba(110,40,20,0.2)";
+  const rimH = isX || isP ? "#e8e4ff" : isG ? "#ffd0f0" : "#ffd7b4";
   const mkHair = (stops: string[], band: number, dbl = true): THREE.MeshToonMaterial => {
     const m = toon({ color: "#ffffff", map: hairGradTexture(band, stops, streakC, shineC), rim: rimH, rimStrength: 0.5 });
     if (dbl) m.side = THREE.DoubleSide;
@@ -1718,8 +1721,9 @@ function buildAiGirl(look: HeroineLook): Character {
     }
     return pts;
   };
+  let strandOverride: THREE.Material | null = null;
   const addStrand = (pts: THREE.Vector3[], W: number, thick: number, blunt = 0, parent: THREE.Object3D = head, outward: (p: THREE.Vector3) => THREE.Vector3 = out): THREE.Mesh => {
-    const m = toonMesh(blade(pts, outward, strandWidth(W, blunt), (t) => thick * (1 - 0.4 * t)), hairMat, 0.006, LINE);
+    const m = toonMesh(blade(pts, outward, strandWidth(W, blunt), (t) => thick * (1 - 0.4 * t)), strandOverride ?? hairMat, 0.006, LINE);
     parent.add(m);
     return m;
   };
@@ -1742,14 +1746,25 @@ function buildAiGirl(look: HeroineLook): Character {
     const pts = strand(s * lon0, 0.85, s * (lon0 + 0.12), -0.55, 1.09, 1.13, 0.014, 9);
     const base = pts[pts.length - 1];
     const steps = 8;
-    const sw = isC ? 0.02 : 0.05;
+    const sw = isP ? 0.012 : isC ? 0.02 : 0.05;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
       pts.push(new THREE.Vector3(s * (Math.abs(base.x) + 0.02 + sw * Math.sin(t * 5.2 + j * 1.4)), base.y + (endY - base.y) * t, 0.13 + 0.1 * t + 0.02 * j));
     }
     addStrand(pts, W, 0.02, 0.25, head, () => new THREE.Vector3(s * 0.3, 0.05, 1));
   };
+  const orangeHair = isP ? mkHair(["#f08a24", "#f6a850"], 0.3) : null;
   for (const s of [-1, 1]) {
+    if (isP) {
+      // ボブの顔まわり：こめかみから頬の横へまっすぐ落ちる毛束
+      addStrand(strand(s * 1.05, 0.75, s * 1.12, -0.5, 1.09, 1.12, 0.014, 10), 0.1, 0.02, 0.3);
+      if (s > 0) {
+        strandOverride = orangeHair;
+        addStrand(strand(0.98, 0.7, 1.02, -0.52, 1.125, 1.145, 0.012, 10), 0.05, 0.02, 0.3);
+        strandOverride = null;
+      }
+      continue;
+    }
     sideLock(s, 1.28, 0, isC ? -1.15 : -1.0, 0.085);
     sideLock(s, 1.5, 1, isC ? -0.95 : -0.78, 0.095);
     sideLock(s, 1.7, 2, isC ? -1.25 : isG ? -0.85 : -1.1, 0.08);
@@ -1764,9 +1779,9 @@ function buildAiGirl(look: HeroineLook): Character {
     m.side = THREE.DoubleSide;
     return m;
   })();
-  const len = isC ? -1.18 : isX ? -1.3 : -1.22;
-  backHair.add(hairMantle(mantleMat, { half: 2.05, yTop: 0.12, yEnd: len, rx0: 0.34, rx1: 0.5, rz0: 0.34, rz1: 0.44, locks: 3, phase: 0.3, hem: isC ? 0.025 : 0.07, wave: isC ? 0.25 : isX ? 0.6 : 1.1 }));
-  backHair.add(hairMantle(mantleMat, { half: 1.45, yTop: 0.1, yEnd: len + 0.14, rx0: 0.35, rx1: 0.47, rz0: 0.36, rz1: 0.48, locks: 4, phase: 1.7, hem: isC ? 0.02 : 0.06, wave: isC ? 0.25 : isX ? 0.6 : 1.1 }));
+  const len = isP ? -0.44 : isC ? -1.18 : isX ? -1.3 : -1.22;
+  backHair.add(hairMantle(mantleMat, { half: 2.05, yTop: 0.12, yEnd: len, rx0: 0.34, rx1: isP ? 0.4 : 0.5, rz0: 0.34, rz1: isP ? 0.38 : 0.44, locks: 3, phase: 0.3, hem: isP ? 0.02 : isC ? 0.025 : 0.07, wave: isP ? 0.3 : isC ? 0.25 : isX ? 0.6 : 1.1 }));
+  backHair.add(hairMantle(mantleMat, { half: 1.45, yTop: 0.1, yEnd: len + 0.14, rx0: 0.35, rx1: isP ? 0.41 : 0.47, rz0: 0.36, rz1: isP ? 0.4 : 0.48, locks: 4, phase: 1.7, hem: isP ? 0.02 : isC ? 0.02 : 0.06, wave: isP ? 0.3 : isC ? 0.25 : isX ? 0.6 : 1.1 }));
 
   // ---- 頭のかざり
   const earMats: THREE.Material[] = [];
@@ -1829,6 +1844,26 @@ function buildAiGirl(look: HeroineLook): Character {
       }
     }
   }
+  if (isP) {
+    // π の形のオレンジのヘアピン（左のこめかみの上）
+    const piMat = mk("#f08a24", "#8a3c08", "#ffd8a8");
+    const pin = new THREE.Group();
+    const bar = toonMesh(roundedBoxGeo2(0.2, 0.04, 0.035, 0.012), piMat, 0.004, LINE);
+    bar.position.set(0, 0.075, 0);
+    pin.add(bar);
+    const legL = toonMesh(roundedBoxGeo2(0.04, 0.13, 0.035, 0.012), piMat, 0.004, LINE);
+    legL.position.set(-0.05, 0.0, 0);
+    pin.add(legL);
+    const legR = toonMesh(roundedBoxGeo2(0.04, 0.13, 0.035, 0.012), piMat, 0.004, LINE);
+    legR.position.set(0.05, 0.0, 0);
+    pin.add(legR);
+    const kick = toonMesh(roundedBoxGeo2(0.05, 0.034, 0.035, 0.01), piMat, 0.004, LINE);
+    kick.position.set(0.072, -0.058, 0);
+    pin.add(kick);
+    pin.position.copy(hP(-0.85, 0.3, 1.2));
+    pin.rotation.set(0, -0.7, 0.12);
+    head.add(pin);
+  }
   if (isC) {
     // Claude のロゴのような放射状の花（サンバースト）。右の耳の上
     const burstMat = mk("#d97757", "#40200f", "#ffd0b4");
@@ -1857,15 +1892,16 @@ function buildAiGirl(look: HeroineLook): Character {
   body.add(neck);
 
   // 身ごろ → 腰 → スカートのなめらかな輪郭（上から下へ）。スカートのすそ丈だけ design ごとに変える
-  const hemY = isC ? 0.4 : isX ? 0.47 : 0.7;
-  const hemR = isC ? 0.33 : isX ? 0.27 : 0.2;
-  const skirtMid: [number, number][] = isG ? [[0.09, 0.9], [0.125, 0.84], [0.16, 0.76], [hemR, hemY]] : [[0.1, 0.9], [0.15, 0.82], [0.215, 0.7], [0.27, 0.6], [hemR, hemY]];
-  const dressPts: [number, number][] = [[0.0, 1.17], [0.07, 1.165], [0.105, 1.13], [0.108, 1.07], [0.098, 1.0], [0.085, 0.95], [0.082, 0.93], ...skirtMid];
+  const hemY = isP ? 0.8 : isC ? 0.4 : isX ? 0.47 : 0.7;
+  const hemR = isP ? 0.155 : isC ? 0.33 : isX ? 0.27 : 0.2;
+  const skirtMid: [number, number][] = isP ? [[0.112, 0.9], [0.138, 0.9 - 0.02], [0.15, 0.84]] : isG ? [[0.09, 0.9], [0.125, 0.84], [0.16, 0.76], [hemR, hemY]] : [[0.1, 0.9], [0.15, 0.82], [0.215, 0.7], [0.27, 0.6], [hemR, hemY]];
+  const dressPts: [number, number][] = isP ? [[0.0, 1.17], [0.07, 1.165], [0.118, 1.13], [0.124, 1.07], [0.126, 1.0], [0.13, 0.95], ...skirtMid] : [[0.0, 1.17], [0.07, 1.165], [0.105, 1.13], [0.108, 1.07], [0.098, 1.0], [0.085, 0.95], [0.082, 0.93], ...skirtMid];
   const dressGeo = deformGeo(lathe(smoothProfile(dressPts, 60), 72), (x, y, z, a) => {
     const flat = 0.74 + 0.26 * THREE.MathUtils.smoothstep(0.96 - y, 0, 0.14);
     const k = THREE.MathUtils.smoothstep(hemY + 0.3 - y, 0, 0.3);
-    const f = 1 + 0.03 * k * Math.sin(a * 9);
-    return [x * f, y + 0.008 * k * Math.sin(a * 9 + 1), z * f * flat];
+    const wv = isP ? 0 : 1;
+    const f = 1 + 0.03 * wv * k * Math.sin(a * 9);
+    return [x * f, y + 0.008 * wv * k * Math.sin(a * 9 + 1), z * f * flat];
   });
   // Gemini：白いブラウスは腰まで、そこから下は青いスカートだけ
   const dress = toonMesh(dressGeo, isG ? whiteMat : dressMat, 0.008, LINE);
@@ -1922,7 +1958,7 @@ function buildAiGirl(look: HeroineLook): Character {
     knot2.position.set(0, 0.935, 0.088);
     knot2.scale.set(1, 1, 0.5);
     body.add(knot2);
-  } else {
+  } else if (isG) {
     // Gemini：紫のジャンパーのみごろ → 青いフレアのミニスカート → 白いペチコートのフリル
     const bp: [number, number][] = [[0.08, 1.1], [0.112, 1.09], [0.114, 1.06], [0.106, 1.0], [0.092, 0.95], [0.09, 0.925], [0.105, 0.895]];
     const flatDress = (g: THREE.BufferGeometry): THREE.BufferGeometry => deformGeo(g, (x, y, z) => [x, y, z * flatAt(y)]);
@@ -1932,9 +1968,78 @@ function buildAiGirl(look: HeroineLook): Character {
     body.add(toonMesh(tierGeo([[0.1, 0.93], [0.15, 0.85], [0.215, 0.76], [0.255, 0.68]], 72, 0.02, 9, 0.4), skirtBlue, 0.007, LINE));
     body.add(toonMesh(tierGeo([[0.25, 0.7], [0.262, 0.672], [0.262, 0.655]], 72, 0.02, 9, 0.4), mk("#7b5ce6", "#241a60", "#cfc8e8"), 0.004, LINE));
     body.add(toonMesh(tierGeo([[0.245, 0.69], [0.285, 0.66], [0.295, 0.62]], 80, 0.014, 16), laceMat, 0.005, LINE));
+  } else {
+    // π娘：黒いオーバーサイズのジャケット（オレンジのライン）＋白いタートルネック＋黒いプリーツスカート＋ベルトのチャーム
+    const orange = mk("#f08a24", "#8a3c08", "#ffd8a8");
+    const flatDress = (g: THREE.BufferGeometry): THREE.BufferGeometry => deformGeo(g, (x, y, z) => [x, y, z * flatAt(y)]);
+    // ジャケットのすそと、ひだのスカート
+    body.add(toonMesh(flatDress(lathe(bandProfile(dressPts, 0.8, 0.832, 0.005, 3), 56)), orange, 0.004, LINE));
+    const skirtGeo = deformGeo(lathe(smoothProfile([[0.12, 0.84], [0.17, 0.76], [0.2, 0.64], [0.21, 0.57]], 30), 96), (x, y, z, a) => {
+      const k = THREE.MathUtils.smoothstep(0.84 - y, 0, 0.2);
+      const f = 1 + 0.07 * k * Math.sin(a * 24);
+      return [x * f, y, z * f * flatAt(y)];
+    });
+    body.add(toonMesh(skirtGeo, mk("#26262f", "#34343e", "#c8c8e0"), 0.006, LINE));
+    body.add(toonMesh(deformGeo(lathe([[0.2, 0.585], [0.211, 0.57]], 4).scale(1, 1, 1), (x, y, z) => [x, y, z * flatAt(y)]), orange, 0.004, LINE));
+    // 中の白いシャツ（前の三角）とオレンジのジッパーライン
+    const shirt = toonMesh(roundedBoxGeo2(0.075, 0.2, 0.02, 0.008), whiteMat, 0.004, LINE);
+    shirt.position.set(0, 1.04, 0.084);
+    body.add(shirt);
+    for (const sx of [-1, 1]) {
+      const line = toonMesh(new THREE.BoxGeometry(0.012, 0.3, 0.012), orange, 0.002, LINE);
+      line.position.set(sx * 0.052, 0.99, 0.092);
+      line.rotation.z = sx * -0.03;
+      body.add(line);
+    }
+    // 白いタートルネック
+    const turtle = toonMesh(new THREE.CylinderGeometry(0.044, 0.05, 0.075, 20, 1, true), whiteMat, 0.004, LINE);
+    turtle.position.set(0, 1.2, 0);
+    body.add(turtle);
+    const jColl = toonMesh(lathe(smoothProfile([[0.06, 1.17], [0.12, 1.165], [0.14, 1.14], [0.146, 1.12]], 10), 48), dressMat, 0.005, LINE);
+    jColl.scale.z = 0.8;
+    body.add(jColl);
+    // ベルト＋チャーム（本・鉛筆・メモ・>_）
+    const belt = toonMesh(flatDress(lathe(bandProfile(dressPts, 0.885, 0.915, 0.007, 3), 56)), mk("#2a2a30", "#2a2a30", "#9a9ab0"), 0.004, LINE);
+    body.add(belt);
+    const buckle = toonMesh(roundedBoxGeo2(0.034, 0.03, 0.012, 0.005), orange, 0.003, LINE);
+    buckle.position.set(0, 0.9, 0.131 * 0.97);
+    body.add(buckle);
+    const charms = new THREE.Group();
+    charms.position.set(0.118, 0.9, 0.09);
+    charms.rotation.y = 0.9;
+    const chain = (x: number, l: number): void => {
+      const c = toonMesh(new THREE.CylinderGeometry(0.0025, 0.0025, l, 5), mk("#d8d8e0", "#3a3a40", "#fff"), 0.001, LINE);
+      c.position.set(x, -l / 2, 0);
+      charms.add(c);
+    };
+    chain(-0.036, 0.03);
+    chain(-0.012, 0.045);
+    chain(0.012, 0.03);
+    chain(0.036, 0.05);
+    const cBook = toonMesh(roundedBoxGeo2(0.026, 0.032, 0.01, 0.003), mk("#8c4a2a", "#2a140a", "#ffd0b0"), 0.002, LINE);
+    cBook.position.set(-0.036, -0.045, 0);
+    charms.add(cBook);
+    const cPen = toonMesh(new THREE.CylinderGeometry(0.006, 0.006, 0.05, 6), mk("#f6d04a", "#6a5010", "#fff0a0"), 0.002, LINE);
+    cPen.position.set(-0.012, -0.07, 0);
+    cPen.rotation.z = 0.12;
+    charms.add(cPen);
+    const cTip = toonMesh(new THREE.ConeGeometry(0.006, 0.014, 6), mk("#f2a0b0", "#6a3040", "#fff"), 0.001, LINE);
+    cTip.position.set(-0.0045, -0.102, 0);
+    cTip.rotation.z = 0.12 + Math.PI;
+    charms.add(cTip);
+    const cMemo = toonMesh(roundedBoxGeo2(0.028, 0.034, 0.008, 0.002), mk("#fffbe0", "#6a6650", "#fff"), 0.002, LINE);
+    cMemo.position.set(0.012, -0.047, 0);
+    charms.add(cMemo);
+    const cTerm = toonMesh(roundedBoxGeo2(0.03, 0.028, 0.01, 0.004), mk("#22222a", "#222228", "#9a9ab0"), 0.002, LINE);
+    cTerm.position.set(0.036, -0.064, 0);
+    charms.add(cTerm);
+    const cTermMark = toonMesh(new THREE.BoxGeometry(0.014, 0.004, 0.002), orange, 0.0005, LINE);
+    cTermMark.position.set(0.036, -0.064, 0.006);
+    charms.add(cTermMark);
+    body.add(charms);
   }
   // 丸い襟（Claude・Gemini）とリボン
-  if (!isX) {
+  if (!isX && !isP) {
     const collar = toonMesh(lathe(smoothProfile([[0.055, 1.19], [0.11, 1.182], [0.138, 1.155], [0.142, 1.13]], 10), 48), isC ? dressMat : whiteMat, 0.005, LINE);
     collar.scale.z = 0.88;
     body.add(collar);
@@ -2001,6 +2106,54 @@ function buildAiGirl(look: HeroineLook): Character {
       cuff.position.y = -0.055;
       arm.add(cuff);
     }
+    if (isP) {
+      // オーバーサイズのジャケットのそで：オレンジのライン、そでぐちのリブ
+      arm.add(toonMesh(sphere(0.07, 1, 0.95, 1, 16), dressMat, 0.005, LINE));
+      const sleeve = toonMesh(lathe(smoothProfile([[0.066, -0.285], [0.07, -0.22], [0.064, -0.1], [0.06, -0.03], [0.056, 0.0]], 12), 28), dressMat, 0.006, LINE);
+      arm.add(sleeve);
+      const cuffO = toonMesh(new THREE.TorusGeometry(0.066, 0.0065, 6, 22).rotateX(Math.PI / 2), mk("#f08a24", "#8a3c08", "#ffd8a8"), 0.002, LINE);
+      cuffO.position.y = -0.283;
+      arm.add(cuffO);
+      const cuffO2 = toonMesh(new THREE.TorusGeometry(0.0675, 0.0045, 6, 22).rotateX(Math.PI / 2), mk("#f08a24", "#8a3c08", "#ffd8a8"), 0.002, LINE);
+      cuffO2.position.y = -0.262;
+      arm.add(cuffO2);
+      if (sx > 0) {
+        // 腕の「>_」ワッペン
+        const cv = document.createElement("canvas");
+        cv.width = 128;
+        cv.height = 128;
+        const g = cv.getContext("2d")!;
+        g.fillStyle = "#1a1a20";
+        g.fillRect(0, 0, 128, 128);
+        g.strokeStyle = "#f08a24";
+        g.lineWidth = 10;
+        g.strokeRect(5, 5, 118, 118);
+        g.lineCap = "round";
+        g.lineJoin = "round";
+        g.lineWidth = 14;
+        g.beginPath();
+        g.moveTo(32, 36);
+        g.lineTo(66, 64);
+        g.lineTo(32, 92);
+        g.stroke();
+        g.beginPath();
+        g.moveTo(76, 94);
+        g.lineTo(104, 94);
+        g.stroke();
+        const tex = new THREE.CanvasTexture(cv);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const patch = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.075), new THREE.MeshBasicMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2 }));
+        patch.position.set(0.0, -0.12, 0.071);
+        patch.rotation.set(0, 0, 0);
+        patch.userData.patch = true;
+        const pg = new THREE.Group();
+        pg.position.set(0, 0, 0);
+        pg.rotation.y = 0.0;
+        pg.add(patch);
+        arm.add(pg);
+        void pg;
+      }
+    }
     if (isX) {
       // 別そで（ベルスリーブ）：白に薄紫の裏地、銀のふち
       const bell = toonMesh(lathe(smoothProfile([[0.052, -0.3], [0.075, -0.24], [0.062, -0.12], [0.056, -0.03], [0.054, 0.0]], 12), 28), whiteMat, 0.006, LINE);
@@ -2012,7 +2165,7 @@ function buildAiGirl(look: HeroineLook): Character {
       arm.add(rim);
     }
     arm.rotation.z = sx * 0.34;
-    elbow.rotation.x = isX ? 0 : -0.16;
+    elbow.rotation.x = isX || isP ? 0 : -0.16;
     body.add(arm);
     arms.push(arm);
     elbows.push(elbow);
@@ -2045,13 +2198,29 @@ function buildAiGirl(look: HeroineLook): Character {
     body.add(book);
   }
 
+  // π娘：左うでの小わきにノートパソコン
+  if (isP) {
+    arms[0].rotation.set(-0.34, 0, -0.12);
+    elbows[0].rotation.set(-1.15, 0.45, 0);
+    const lap = new THREE.Group();
+    lap.position.set(-0.075, 0.94, 0.2);
+    lap.rotation.set(-0.35, 0.1, 0.0);
+    const lid = toonMesh(roundedBoxGeo2(0.23, 0.16, 0.022, 0.008), mk("#9aa0ae", "#4a4e5a", "#ffffff"), 0.004, LINE);
+    lap.add(lid);
+    const lmark = toonMesh(new THREE.TorusGeometry(0.02, 0.005, 6, 18), mk("#f08a24", "#8a3c08", "#ffd8a8"), 0.001, LINE);
+    lmark.position.z = 0.013;
+    lap.add(lmark);
+    body.add(lap);
+  }
+
   // ---------------------------------------------------------------- 脚・くつ
   const legs: THREE.Group[] = [];
+  const tightMat = mk("#1c1c22", "#2c2c34", "#9a9ab8");
   const sockMat = isC ? mk("#f4ecdc", "#5e584c", "#fff3e0") : isX ? mk("#ffffff", "#6a6666") : mk("#ffffff", "#6a6666");
   for (const sx of [-1, 1]) {
     const leg = new THREE.Group();
     leg.position.set(sx * 0.062, 0.52, 0);
-    leg.add(toonMesh(lathe(smoothProfile([[0, -0.465], [0.028, -0.46], [0.031, -0.41], [0.038, -0.33], [0.04, -0.25], [0.037, -0.17], [0.047, -0.07], [0.05, -0.01], [0, 0.0]], 14), 20), skin, 0.005, LINE));
+    leg.add(toonMesh(lathe(smoothProfile([[0, -0.465], [0.028, -0.46], [0.031, -0.41], [0.038, -0.33], [0.04, -0.25], [0.037, -0.17], [0.047, -0.07], [0.05, -0.01], [0, 0.0]], 14), 20), isP ? tightMat : skin, 0.005, LINE));
     if (isC) {
       leg.add(toonMesh(lathe(smoothProfile([[0.0, -0.455], [0.034, -0.45], [0.036, -0.41], [0.043, -0.33], [0.046, -0.25], [0.0, -0.25]], 8), 20), sockMat, 0.004, LINE));
     } else if (isX) {
@@ -2059,7 +2228,7 @@ function buildAiGirl(look: HeroineLook): Character {
       const band = toonMesh(new THREE.TorusGeometry(0.052, 0.006, 6, 20).rotateX(Math.PI / 2), mk("#c9b6f4", "#2a2058", "#ffffff"), 0.002, LINE);
       band.position.y = -0.05;
       leg.add(band);
-    } else {
+    } else if (isG) {
       leg.add(toonMesh(lathe(smoothProfile([[0.0, -0.455], [0.034, -0.45], [0.036, -0.4], [0.0, -0.4]], 5), 20), sockMat, 0.004, LINE));
       const cuff = toonMesh(new THREE.TorusGeometry(0.037, 0.006, 6, 18).rotateX(Math.PI / 2), mk("#4a7fe8", "#142060", "#cfe0ff"), 0.002, LINE);
       cuff.position.y = -0.4;
@@ -2072,6 +2241,18 @@ function buildAiGirl(look: HeroineLook): Character {
     if (!isG) {
       const shaft = toonMesh(lathe(smoothProfile([[0.0, -0.5], [0.036, -0.49], [0.04, -0.44], [0.038, -0.4], [0.0, -0.4]], 8), 20), shoeMat, 0.004, LINE);
       leg.add(shaft);
+    }
+    if (isP) {
+      // ハイカットスニーカー：白・黒（つま先）・オレンジ（足首のライン）
+      const cap = toonMesh(sphere(0.03, 0.98, 0.7, 1.3, 14), mk("#2a2a30", "#2a2a30", "#9a9ab0"), 0.003, LINE);
+      cap.position.set(0, -0.49, 0.062);
+      leg.add(cap);
+      const ankle = toonMesh(new THREE.TorusGeometry(0.039, 0.006, 6, 18).rotateX(Math.PI / 2), accentMat, 0.002, LINE);
+      ankle.position.y = -0.405;
+      leg.add(ankle);
+      const heel = toonMesh(sphere(0.02, 1, 1.4, 0.8, 10), mk("#2a2a30", "#2a2a30", "#9a9ab0"), 0.002, LINE);
+      heel.position.set(0, -0.46, -0.032);
+      leg.add(heel);
     }
     const strapM = toonMesh(new THREE.TorusGeometry(0.03, 0.005, 6, 16, Math.PI).rotateY(Math.PI / 2), isG ? accentMat : trimMat, 0.002, LINE);
     strapM.position.set(0, -0.495, 0.045);
@@ -2164,6 +2345,8 @@ function buildAiGirl(look: HeroineLook): Character {
       if (isC) {
         // 本をかかえたまま、からだだけ小さくゆれる
         if (book) book.position.y = 0.925 + Math.abs(Math.sin(state.gait)) * 0.004 * w;
+      } else if (isP) {
+        arms[1].rotation.x = sw * 0.8;
       } else {
         arms[0].rotation.x = -sw * 0.8;
         arms[1].rotation.x = sw * 0.8;
