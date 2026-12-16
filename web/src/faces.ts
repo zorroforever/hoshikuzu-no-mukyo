@@ -16,6 +16,25 @@ interface EyeSpec {
   sparkle: boolean;
   lash: number;
   pupil?: string;
+  /** 虹彩の下側の色（既定はうすいピンク） */
+  low?: string;
+  /** 猫のような縦長の瞳孔 */
+  slit?: boolean;
+}
+
+/** ヒロインごとの顔の上書き（目の色・口など）。 */
+export interface FaceOpts {
+  irisL?: [string, string];
+  irisR?: [string, string];
+  low?: string;
+  pupil?: string;
+  slit?: boolean;
+  mouth?: "calm" | "smile" | "cat";
+  brow?: string;
+  eyeH?: number;
+  eyeW?: number;
+  tilt?: number;
+  blush?: number;
 }
 
 const INK = "#4a2f3d";
@@ -53,7 +72,7 @@ function eye(g: CanvasRenderingContext2D, cx: number, cy: number, side: -1 | 1, 
   const grad = g.createLinearGradient(0, -h, 0, h);
   grad.addColorStop(0, s.iris[0]);
   grad.addColorStop(0.55, s.iris[1]);
-  grad.addColorStop(1, "#ffd9ea");
+  grad.addColorStop(1, s.low ?? "#ffd9ea");
   g.fillStyle = grad;
   g.beginPath();
   g.ellipse(side * -3, 4, w * 0.94, h * 0.99, 0, 0, Math.PI * 2);
@@ -61,7 +80,8 @@ function eye(g: CanvasRenderingContext2D, cx: number, cy: number, side: -1 | 1, 
   // 瞳孔
   g.fillStyle = s.pupil ?? "#34193c";
   g.beginPath();
-  g.ellipse(side * -3, 0, w * 0.4, h * 0.46, 0, 0, Math.PI * 2);
+  if (s.slit) g.ellipse(side * -3, 0, w * 0.17, h * 0.8, 0, 0, Math.PI * 2);
+  else g.ellipse(side * -3, 0, w * 0.4, h * 0.46, 0, 0, Math.PI * 2);
   g.fill();
   // 虹彩の下側のきらめきリング
   const ring = g.createRadialGradient(side * -3, h * 0.55, 2, side * -3, h * 0.55, w * 0.7);
@@ -124,7 +144,7 @@ function eye(g: CanvasRenderingContext2D, cx: number, cy: number, side: -1 | 1, 
   g.restore();
 }
 
-export function paintFace(closed: boolean, style: FaceStyle = "a"): THREE.CanvasTexture {
+export function paintFace(closed: boolean, style: FaceStyle = "a", opts?: FaceOpts): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = FACE_W;
   c.height = FACE_H;
@@ -137,7 +157,16 @@ export function paintFace(closed: boolean, style: FaceStyle = "a"): THREE.Canvas
     c: { ey: 440, gap: 215, eye: { w: 130, h: 122, tilt: 0.2, iris: ["#7a4a8c", "#e49bb8"], sparkle: false, lash: 2 }, brow: -0.12, blush: 0.75 },
     s: { ey: 440, gap: 214, eye: { w: 150, h: 184, tilt: 0, iris: ["#6a3f28", "#c98a58"], sparkle: true, lash: 2, pupil: "#2a1710" }, brow: 0.08, blush: 0.8 },
   };
-  const sp = specs[style];
+  const sp0 = specs[style];
+  const sp = { ...sp0, eye: { ...sp0.eye }, blush: opts?.blush ?? sp0.blush };
+  if (opts) {
+    if (opts.eyeH) sp.eye.h = opts.eyeH;
+    if (opts.eyeW) sp.eye.w = opts.eyeW;
+    if (opts.tilt !== undefined) sp.eye.tilt = opts.tilt;
+    if (opts.low) sp.eye.low = opts.low;
+    if (opts.pupil) sp.eye.pupil = opts.pupil;
+    if (opts.slit) sp.eye.slit = true;
+  }
   const ey = sp.ey;
   // ほほの赤み
   for (const sx of [-1, 1]) {
@@ -152,7 +181,7 @@ export function paintFace(closed: boolean, style: FaceStyle = "a"): THREE.Canvas
     g.fill();
   }
   // 眉（やわらかく細い）
-  g.strokeStyle = "#a9786a";
+  g.strokeStyle = opts?.brow ?? "#a9786a";
   g.lineWidth = 8;
   g.lineCap = "round";
   for (const sx of [-1, 1]) {
@@ -163,8 +192,8 @@ export function paintFace(closed: boolean, style: FaceStyle = "a"): THREE.Canvas
     g.quadraticCurveTo(bx, by - 18, bx + 62, by + 8 + sx * sp.brow * 62);
     g.stroke();
   }
-  eye(g, cx - sp.gap, ey, -1, closed, sp.eye);
-  eye(g, cx + sp.gap, ey, 1, closed, sp.eye);
+  eye(g, cx - sp.gap, ey, -1, closed, { ...sp.eye, iris: opts?.irisL ?? sp.eye.iris });
+  eye(g, cx + sp.gap, ey, 1, closed, { ...sp.eye, iris: opts?.irisR ?? opts?.irisL ?? sp.eye.iris });
   // 鼻
   g.fillStyle = "rgba(205,125,120,0.65)";
   g.beginPath();
@@ -175,7 +204,36 @@ export function paintFace(closed: boolean, style: FaceStyle = "a"): THREE.Canvas
   g.lineWidth = 8;
   g.lineCap = "round";
   const my = ey + 200;
-  if (style === "a") {
+  if (opts?.mouth === "calm") {
+    // おだやかな小さな笑み
+    g.beginPath();
+    g.moveTo(cx - 30, my - 2);
+    g.quadraticCurveTo(cx, my + 22, cx + 30, my - 2);
+    g.stroke();
+  } else if (opts?.mouth === "smile") {
+    // 口角のあがったにっこり（閉じた口）
+    g.beginPath();
+    g.moveTo(cx - 40, my - 8);
+    g.quadraticCurveTo(cx, my + 34, cx + 40, my - 8);
+    g.stroke();
+  } else if (opts?.mouth === "cat") {
+    // 猫の「ω」口：ちいさな牙つき
+    g.beginPath();
+    g.moveTo(cx - 44, my - 6);
+    g.quadraticCurveTo(cx - 24, my + 28, cx, my + 2);
+    g.quadraticCurveTo(cx + 24, my + 28, cx + 44, my - 6);
+    g.stroke();
+    g.fillStyle = "#ffffff";
+    g.strokeStyle = "#b5546a";
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(cx + 16, my + 12);
+    g.lineTo(cx + 28, my + 12);
+    g.lineTo(cx + 23, my + 30);
+    g.closePath();
+    g.fill();
+    g.stroke();
+  } else if (style === "a") {
     g.beginPath();
     g.moveTo(cx - 30, my - 4);
     g.quadraticCurveTo(cx - 12, my + 22, cx, my + 2);

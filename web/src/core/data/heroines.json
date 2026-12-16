@@ -8,9 +8,9 @@
       "roam_areas": ["town", "pond"],
       "workshop": {"area": "town", "pos": [11.0, 0.0, -6.4], "look_at": [11.0, 1.0, -8.0]},
       "look": {
-        "dress_color": "#f4d9c6", "hair_color": "#e3b45c", "hat": "none", "ribbon_color": "#d9573b",
-        "collar_color": "#ffffff", "shoe_color": "#8a4a3a", "outfit": "dress", "long_hair": true,
-        "scale": 1.0, "props": ["big_ribbon", "skirt_frill", "parasol"]
+        "design": "claude", "dress_color": "#f4ecdc", "hair_color": "#b4561f", "hair_mid": "#c9692f", "hair_tip": "#e08a45",
+        "eye_color": "#b8631c", "accent_color": "#e07a3a", "ribbon_color": "#26232e", "shoe_color": "#4a2e26",
+        "scale": 1.0, "props": ["sunburst_ornament", "book", "layered_dress"]
       },
       "intro": "はじめまして。わたくし、Claudeと申しますの。どうぞお見知りおきを。",
       "lines": [
@@ -25,9 +25,9 @@
       "roam_areas": ["waterfall", "snow_mountain"],
       "workshop": {"area": "waterfall", "pos": [10.0, 0.0, -2.6], "look_at": [10.0, 0.9, -4.2]},
       "look": {
-        "dress_color": "#2f4858", "hair_color": "#1c1c28", "hat": "none", "ribbon_color": "#9fb8c8",
-        "collar_color": "#f2f2f2", "shoe_color": "#2a2a30", "outfit": "dress", "long_hair": false,
-        "scale": 1.0, "props": ["glasses", "notebook", "pencil"]
+        "design": "codex", "dress_color": "#ffffff", "hair_color": "#dfe3ee", "hair_mid": "#eef0f8", "hair_tip": "#cfc6ee",
+        "eye_color": "#8c78c8", "accent_color": "#b9a6ee", "ribbon_color": "#b9a6ee", "shoe_color": "#f2f0fa",
+        "scale": 1.03, "props": ["horns", "wings", "dragon_tail", "knot_emblem"]
       },
       "intro": "あなたが噂の冒険者ね。私はCodex。よろしく。",
       "lines": [
@@ -42,9 +42,9 @@
       "roam_areas": ["pond", "snow_mountain"],
       "workshop": {"area": "pond", "pos": [-12.0, 0.0, -5.4], "look_at": [-12.0, 1.4, -8.0]},
       "look": {
-        "dress_color": "#6d63d9", "hair_color": "#9a8cf2", "hat": "none", "ribbon_color": "#ffd95a",
-        "collar_color": "#e9e5ff", "shoe_color": "#4a3f9a", "outfit": "dress", "long_hair": false,
-        "scale": 1.05, "props": ["twin_tails", "star_pins", "star_pendant"]
+        "design": "gemini", "dress_color": "#7b5ce6", "hair_color": "#4d86f0", "hair_mid": "#8a5ce0", "hair_tip": "#ff8fc8",
+        "eye_color": "#e0508f", "eye_color2": "#e0a010", "accent_color": "#ffe27a", "ribbon_color": "#4a7fe8", "shoe_color": "#6a58d8",
+        "scale": 1.0, "props": ["cat_ears", "cat_tail", "star4_pins", "star4_pendant"]
       },
       "intro": "はじめまして！私はGemini。お姉さんって呼んでもいいのよ？",
       "lines": [

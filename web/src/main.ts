@@ -135,6 +135,8 @@ let inputEnabled = true;
 // ---- カメラ（長めのレンズで箱庭らしく）
 const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 400);
 const orbit = { yaw: 0.0, pitch: 0.34, dist: 7.6 };
+let anchor: THREE.Vector3 | null = null;
+let customView: { pos: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
 let viewOverride: { pos: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
 const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
@@ -486,6 +488,8 @@ const VIEWS: Record<string, () => { pos: THREE.Vector3; look: THREE.Vector3; fov
   "sheet-side": () => sheetView(Math.PI / 2),
   "sheet-back": () => sheetView(Math.PI),
   // 並べた 2 人（__pair で置く）
+  // 開発用：__cam で好きな位置から撮る
+  custom: () => customView ?? { pos: V3(0, 1.3, 4), look: V3(0, 1, 0), fov: 28 },
   pair: () => {
     const p = player.position;
     return { pos: p.clone().add(V3(0, 1.3, 4.6)), look: p.clone().add(V3(0, 0.85, 0)), fov: 28 };
@@ -497,7 +501,7 @@ function sheetView(a: number): { pos: THREE.Vector3; look: THREE.Vector3; fov: n
 }
 type W = typeof window & {
   __still: () => void;
-  __tick: (n: number, dt?: number) => void;
+  __tick: (n: number, dt?: number, sp?: number) => void;
   __yaw: (y: number) => void;
   __mountCat: (on: boolean | null) => void;
   __shoot: (name: string, view?: string, w?: number, h?: number) => Promise<string>;
@@ -514,17 +518,21 @@ type W = typeof window & {
   __actors: () => Record<string, number[]>;
   __pair: (a: string, b: string) => void;
   __pairClear: () => void;
+  __blur: (a: number) => void;
+  __lineup: (ids: string[], gap?: number) => void;
+  __cam: (dx: number, dy: number, dz: number, ly: number, fov: number, lx?: number) => void;
   __ui: Ui;
   __step: (n: number, dt?: number) => void;
   __tp: (x: number, z: number) => void;
 };
 const dw = window as W;
 dw.__still = () => renderer.setAnimationLoop(null);
-dw.__tick = (n, dt = 0.05) => {
+dw.__tick = (n, dt = 0.05, sp = 0) => {
   for (let i = 0; i < n; i++) {
     time += dt;
     heroine.update(dt, time, 0);
     if (cat.root.visible) cat.update(dt, time, 0);
+    for (const c of pairChars) c.update(dt, time, sp);
   }
 };
 dw.__yaw = (y) => {
@@ -590,7 +598,43 @@ dw.__pair = (a, b) => {
   });
   player.visible = false;
 };
+// 主人公（"player"）と NPC を横一列に並べる（開発用）。中央が主人公の位置
+dw.__lineup = (ids, gap = 0.9) => {
+  dw.__pairClear();
+  anchor = player.position.clone();
+  const p = anchor;
+  let withPlayer = false;
+  ids.forEach((id, i) => {
+    const x = p.x + (i - (ids.length - 1) / 2) * gap;
+    if (id === "player") {
+      withPlayer = true;
+      player.position.set(x, p.y, p.z);
+      return;
+    }
+    const def = core.npc.defOf(id) as unknown as { look?: object };
+    const ch = buildHeroineFor(FACE_OF[id] ?? "a", def.look ?? {});
+    ch.root.position.set(x, p.y, p.z);
+    scene.add(ch.root);
+    pairObjs.push(ch.root);
+    pairChars.push(ch);
+  });
+  player.visible = withPlayer;
+};
+// カメラ：主人公位置からの相対。dx,dy,dz = カメラ、lx,ly = 見る点
+dw.__cam = (dx, dy, dz, ly, fov, lx = 0) => {
+  const p = anchor ?? player.position;
+  customView = { pos: p.clone().add(V3(dx, dy, dz)), look: p.clone().add(V3(lx, ly, 0)), fov };
+};
+// 上下のぼかし（チルトシフト）の強さ。撮影で全身をくっきり見せたいとき 0 にする（開発用）
+dw.__blur = (a) => {
+  for (const p of post.composer.passes) {
+    const u = (p as unknown as { uniforms?: Record<string, { value: number }> }).uniforms;
+    if (u && u.uAmount) u.uAmount.value = a;
+  }
+};
 dw.__pairClear = () => {
+  if (anchor) player.position.copy(anchor);
+  anchor = null;
   for (const o of pairObjs) scene.remove(o);
   pairObjs.length = 0;
   pairChars.length = 0;
