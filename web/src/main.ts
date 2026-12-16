@@ -80,7 +80,7 @@ const CAT_POS = { x: -1.7, z: 1.9 };
 cat.root.rotation.y = 0.55;
 cat.root.visible = false;
 /** 肩にのったときの猫の大きさ（設定画では主人公の頭ほど） */
-const CAT_SHOULDER_SCALE = 0.3;
+const CAT_SHOULDER_SCALE = 0.38;
 let forceMount: boolean | null = null; // 開発用：撮影のために肩にのせる／おろす
 /**
  * 黒猫の置き場所：名前を聞いたあと（チュートリアル完了）は主人公の左肩、まだなら庭の「猫」の場所。
