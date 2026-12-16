@@ -5,7 +5,8 @@ export const FACE_W = 1024;
 export const FACE_H = 720;
 
 /** 顔の案：a = 大きなうるうる瞳 / b = まんまる瞳とにっこり口 / c = たれ目のやさしい顔 */
-export type FaceStyle = "a" | "b" | "c";
+/** s = 設定画（docs/design/ref/heroine-cat-sheet.jpg）の主人公：大きな茶色の瞳とひらいた笑顔 */
+export type FaceStyle = "a" | "b" | "c" | "s";
 
 interface EyeSpec {
   w: number; // 半幅
@@ -14,6 +15,7 @@ interface EyeSpec {
   iris: [string, string];
   sparkle: boolean;
   lash: number;
+  pupil?: string;
 }
 
 const INK = "#4a2f3d";
@@ -57,7 +59,7 @@ function eye(g: CanvasRenderingContext2D, cx: number, cy: number, side: -1 | 1, 
   g.ellipse(side * -3, 4, w * 0.94, h * 0.99, 0, 0, Math.PI * 2);
   g.fill();
   // 瞳孔
-  g.fillStyle = "#34193c";
+  g.fillStyle = s.pupil ?? "#34193c";
   g.beginPath();
   g.ellipse(side * -3, 0, w * 0.4, h * 0.46, 0, 0, Math.PI * 2);
   g.fill();
@@ -133,6 +135,7 @@ export function paintFace(closed: boolean, style: FaceStyle = "a"): THREE.Canvas
     a: { ey: 440, gap: 205, eye: { w: 120, h: 158, tilt: 0, iris: ["#5b3f9a", "#c680cf"], sparkle: false, lash: 1 }, brow: 0, blush: 0.55 },
     b: { ey: 448, gap: 208, eye: { w: 136, h: 142, tilt: 0, iris: ["#4a58b0", "#86b4ee"], sparkle: true, lash: 0 }, brow: 0.05, blush: 0.65 },
     c: { ey: 440, gap: 215, eye: { w: 130, h: 122, tilt: 0.2, iris: ["#7a4a8c", "#e49bb8"], sparkle: false, lash: 2 }, brow: -0.12, blush: 0.75 },
+    s: { ey: 436, gap: 210, eye: { w: 128, h: 156, tilt: 0, iris: ["#6a3f28", "#c98a58"], sparkle: true, lash: 2, pupil: "#2a1710" }, brow: 0.08, blush: 0.8 },
   };
   const sp = specs[style];
   const ey = sp.ey;
@@ -191,6 +194,37 @@ export function paintFace(closed: boolean, style: FaceStyle = "a"): THREE.Canvas
     g.beginPath();
     g.ellipse(cx, my + 34, 15, 8, 0, 0, Math.PI * 2);
     g.fill();
+  } else if (style === "s") {
+    // 設定画のひらいた笑顔：横に広い半円の口に、白い歯とピンクの舌
+    const mw = 52;
+    g.beginPath();
+    g.moveTo(cx - mw, my - 8);
+    g.quadraticCurveTo(cx, my + 8, cx + mw, my - 8);
+    g.quadraticCurveTo(cx + mw * 0.7, my + 62, cx, my + 62);
+    g.quadraticCurveTo(cx - mw * 0.7, my + 62, cx - mw, my - 8);
+    g.closePath();
+    g.save();
+    g.clip();
+    g.fillStyle = "#b8434f";
+    g.fillRect(cx - mw, my - 12, mw * 2, 80);
+    g.fillStyle = "#ffffff";
+    g.beginPath();
+    g.moveTo(cx - mw, my - 12);
+    g.lineTo(cx + mw, my - 12);
+    g.lineTo(cx + mw, my + 6);
+    g.quadraticCurveTo(cx, my + 20, cx - mw, my + 6);
+    g.fill();
+    g.fillStyle = "#ff8fa6";
+    g.beginPath();
+    g.ellipse(cx, my + 56, 30, 18, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+    g.beginPath();
+    g.moveTo(cx - mw, my - 8);
+    g.quadraticCurveTo(cx, my + 8, cx + mw, my - 8);
+    g.quadraticCurveTo(cx + mw * 0.7, my + 62, cx, my + 62);
+    g.quadraticCurveTo(cx - mw * 0.7, my + 62, cx - mw, my - 8);
+    g.stroke();
   } else {
     g.beginPath();
     g.moveTo(cx - 20, my);
