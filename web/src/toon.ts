@@ -22,6 +22,33 @@ function makeGradient(): THREE.DataTexture {
 }
 const GRADIENT = makeGradient();
 
+/**
+ * キャラ用：影をはっきり（光・中間・影の 3 段）、影の色は青紫よりのやわらかい色にして、のっぺり見えないようにする。
+ * 段のさかいはなめらかなまま（ジャギーが出ない）。
+ */
+function makeCharGradient(): THREE.DataTexture {
+  const w = 64;
+  const data = new Uint8Array(w * 4);
+  const shade: [number, number, number] = [0.6, 0.53, 0.74]; // 影
+  const mid: [number, number, number] = [0.84, 0.79, 0.92]; // 中間
+  for (let i = 0; i < w; i++) {
+    const x = i / (w - 1);
+    const t = THREE.MathUtils.smoothstep(x, 0.5, 0.62); // 影 → 中間
+    const u = THREE.MathUtils.smoothstep(x, 0.7, 0.8); // 中間 → 光
+    for (let c = 0; c < 3; c++) {
+      const v = shade[c] + (mid[c] - shade[c]) * t + (1 - mid[c]) * u;
+      data[i * 4 + c] = Math.round(255 * Math.min(1, v));
+    }
+    data[i * 4 + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, w, 1, THREE.RGBAFormat);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+export const CHAR_GRADIENT = makeCharGradient();
+
 export interface ToonOpts {
   color: THREE.ColorRepresentation;
   map?: THREE.Texture | null;
@@ -34,6 +61,8 @@ export interface ToonOpts {
   side?: THREE.Side;
   transparent?: boolean;
   alphaTest?: number;
+  /** 影のつけ方（省略すると背景と同じ 2 段）。 */
+  gradient?: THREE.Texture;
 }
 
 /** MeshToonMaterial にリムライトを足したもの。テカリ（スペキュラー）なし。 */
@@ -41,7 +70,7 @@ export function toon(o: ToonOpts): THREE.MeshToonMaterial {
   const m = new THREE.MeshToonMaterial({
     color: o.color,
     map: o.map ?? null,
-    gradientMap: GRADIENT,
+    gradientMap: o.gradient ?? GRADIENT,
     vertexColors: o.vertexColors ?? false,
     side: o.side ?? THREE.FrontSide,
     transparent: o.transparent ?? false,
@@ -71,6 +100,11 @@ export function toon(o: ToonOpts): THREE.MeshToonMaterial {
   };
   m.customProgramCacheKey = () => `toon-rim-${strength}-${power}-${rim.getHexString()}`;
   return m;
+}
+
+/** キャラ用のトゥーン材質（影が 3 段ではっきり）。 */
+export function toonChar(o: ToonOpts): THREE.MeshToonMaterial {
+  return toon({ ...o, gradient: CHAR_GRADIENT });
 }
 
 const OUTLINE_CACHE = new Map<string, THREE.MeshBasicMaterial>();
