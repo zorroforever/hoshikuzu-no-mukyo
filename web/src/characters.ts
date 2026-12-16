@@ -1098,6 +1098,40 @@ const CHIBI = {
 };
 const HAIR_PLAYER = "#8a5440";
 
+/** 主人公の前髪の案。開発用に URL の `?bangs=0|1|2` で切り替える（0 = 以前の一直線の前髪、1 = 中分けのシースルー、2 = 片側へ流す）。 */
+function currentBangs(): 0 | 1 | 2 {
+  let k: string | null = null;
+  try {
+    k = new URLSearchParams(globalThis.location?.search ?? "").get("bangs");
+  } catch {
+    k = null;
+  }
+  return k === "0" ? 0 : k === "2" ? 2 : 1;
+}
+
+/** 髪のキャップの前側の縁をぎざぎざに持ち上げる（縁が水平な一直線にならないように）。geo は SphereGeometry（thetaStart 0、thetaLength = len）。 */
+function jaggedCapEdge(geo: THREE.SphereGeometry, len: number, seed: number): THREE.SphereGeometry {
+  const p = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const r = Math.hypot(x, y, z);
+    const th = Math.acos(Math.max(-1, Math.min(1, y / r)));
+    const sinT = Math.sin(th);
+    if (sinT < 1e-4) continue;
+    const a = Math.atan2(x, z); // 0 = 正面
+    const mask = 1 - Math.min(1, Math.max(0, (Math.abs(a) - 1.15) / 0.5));
+    const saw = Math.abs(Math.sin(a * 5.3 + seed)) * 0.6 + Math.abs(Math.sin(a * 11.1 + seed * 2)) * 0.4;
+    const d = mask * (0.14 + 0.12 * saw);
+    const th2 = (th * (len - d)) / len;
+    const k = Math.sin(th2) / sinT;
+    p.setXYZ(i, x * k, r * Math.cos(th2), z * k);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function buildPlayer(): Character {
   const root = new THREE.Group();
   root.name = "Heroine";
@@ -1162,7 +1196,10 @@ function buildPlayer(): Character {
   (back.material as THREE.Material).side = THREE.DoubleSide;
   back.position.set(0, 0.015, -0.01);
   head.add(back);
-  const top = toonMesh(new THREE.SphereGeometry(R * 1.09, 48, 20, 0, Math.PI * 2, 0, 1.35).scale(1.04, 0.98, 1.0), capMat, 0.009, LINE);
+  const bangs = currentBangs();
+  const topGeo = new THREE.SphereGeometry(R * 1.09, 72, 20, 0, Math.PI * 2, 0, 1.35);
+  if (bangs !== 0) jaggedCapEdge(topGeo, 1.35, bangs === 2 ? 1.7 : 0.4);
+  const top = toonMesh(topGeo.scale(1.04, 0.98, 1.0), capMat, 0.009, LINE);
   top.position.set(0, 0.01, 0);
   head.add(top);
 
@@ -1180,18 +1217,53 @@ function buildPlayer(): Character {
     parent.add(m);
     return m;
   };
-  // 前髪：中央でふんわり分けた、先がとがる厚みのある毛束をいくつも重ねる（おでこはほぼ隠れる）。外側は頬へ流す
-  const fringe: [number, number, number][] = [
-    [-0.78, 0.14, 0.1],
-    [-0.52, 0.3, 0.11],
-    [-0.27, 0.38, 0.11],
-    [-0.05, 0.3, 0.1],
-    [0.1, 0.34, 0.1],
-    [0.3, 0.4, 0.11],
-    [0.55, 0.3, 0.11],
-    [0.8, 0.16, 0.1],
-  ];
-  for (const [lon, endLat, W] of fringe) addStrand(strand(lon * 0.8, 1.05, lon * 1.06, endLat, 1.082, 1.105, 0.014), W, 0.05, 0.0);
+  // 前髪：キャップの縁を毛束の下に隠し、おでこの一直線をなくす。長さ・幅・向きをばらつかせ、すき間からおでこをのぞかせる
+  if (bangs === 0) {
+    const fringe: [number, number, number][] = [
+      [-0.78, 0.14, 0.1], [-0.52, 0.3, 0.11], [-0.27, 0.38, 0.11], [-0.05, 0.3, 0.1],
+      [0.1, 0.34, 0.1], [0.3, 0.4, 0.11], [0.55, 0.3, 0.11], [0.8, 0.16, 0.1],
+    ];
+    for (const [lon, endLat, W] of fringe) addStrand(strand(lon * 0.8, 1.05, lon * 1.06, endLat, 1.082, 1.105, 0.014), W, 0.05, 0.0);
+  } else {
+    // [始まりの経度, 終わりの経度, 毛先の緯度, 幅, 厚み, 殻の外への出（k）]
+    type B = [number, number, number, number, number, number];
+    let list: B[];
+    if (bangs === 1) {
+      // 中分けのシースルー：分け目から左右へ流れ、中ほどが長く外側は頬へ。細い毛束をまぜる
+      const half: B[] = [
+        [0.05, 0.2, 0.3, 0.06, 0.04, 1.1],
+        [0.2, 0.36, 0.22, 0.1, 0.05, 1.105],
+        [0.33, 0.43, 0.3, 0.045, 0.04, 1.1],
+        [0.42, 0.6, 0.25, 0.1, 0.05, 1.105],
+        [0.64, 0.84, 0.15, 0.1, 0.05, 1.105],
+        [0.88, 1.08, 0.02, 0.09, 0.045, 1.11],
+      ];
+      list = [];
+      for (const [l0, l1, e, W, t, k] of half) {
+        list.push([-l0, -l1, e, W, t, k]);
+        list.push([l0 * 1.02, l1 * 1.03, e - 0.03 * Math.sin(l0 * 9), W * 0.96, t, k]);
+      }
+      // 手前の層のうしろに、やや短い毛束をもう一層
+      list.push([-0.13, -0.3, 0.38, 0.09, 0.04, 1.085], [0.13, 0.3, 0.36, 0.09, 0.04, 1.085], [-0.5, -0.7, 0.34, 0.09, 0.04, 1.085], [0.5, 0.72, 0.32, 0.09, 0.04, 1.085]);
+    } else {
+      // 片側（向かって左）で分けて、右へ流す：毛先が右下へ向かい、右ほど長い
+      list = [
+        [-0.95, -1.1, 0.04, 0.09, 0.045, 1.11],
+        [-0.72, -0.62, 0.26, 0.09, 0.05, 1.105],
+        [-0.55, -0.3, 0.36, 0.1, 0.05, 1.105],
+        [-0.38, 0.0, 0.34, 0.11, 0.05, 1.105],
+        [-0.2, 0.3, 0.3, 0.11, 0.05, 1.105],
+        [-0.05, 0.5, 0.22, 0.06, 0.04, 1.1],
+        [0.08, 0.62, 0.2, 0.11, 0.05, 1.105],
+        [0.3, 0.84, 0.17, 0.1, 0.05, 1.105],
+        [0.58, 1.0, 0.1, 0.1, 0.05, 1.105],
+        [0.84, 1.14, -0.02, 0.09, 0.045, 1.11],
+        [-0.2, 0.05, 0.4, 0.09, 0.04, 1.085],
+        [0.25, 0.55, 0.36, 0.09, 0.04, 1.085],
+      ];
+    }
+    for (const [l0, l1, e, W, t, k] of list) addStrand(strand(l0 * 0.9, 1.05, l1, e, k - 0.02, k, 0.014), W, t, 0.0);
+  }
   for (const s of [-1, 1]) addStrand(strand(s * 1.0, 1.0, s * 1.16, -0.18, 1.085, 1.11, 0.012), 0.085, 0.045, 0.0);
   // 顔まわりの髪（耳のうしろから肩の前へ）：頭の丸みにそってから、むねのあたりまで波うって垂れる
   const sideLock = (s: number, lon0: number, j: number, endY: number, W: number): void => {
