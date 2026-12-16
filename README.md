@@ -8,6 +8,9 @@
 ![GDScript](https://img.shields.io/badge/GDScript-✓-355570)
 ![Status](https://img.shields.io/badge/status-prototype%20(phase%201)-orange)
 
+> [!IMPORTANT]
+> **Web 版（Three.js + TypeScript）へ移行中です。** ブランチ `prototype/web` の開発は `web/` で進めています。使い方・操作・キャラクターは [web/README.md](web/README.md) を見てください。以下は Godot 版の説明です。
+
 > [!WARNING]
 > このブランチは**フェーズ1 MVP のプロトタイプ**です。コードは仮組みで、今後作り直す前提です。
 > キャラクターや建物はプリミティブ形状による仮置きで、表示環境での見た目の確認はまだ行っていません。
