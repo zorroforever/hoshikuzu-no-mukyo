@@ -47,9 +47,11 @@ export const EYE_VARIANTS = {
   A: { w: 150, h: 155, tilt: 0.05, gap: 267 }, // 約 1.00：まんまる
   B: { w: 156, h: 145, tilt: 0.07, gap: 278 }, // 約 0.90：やや横長
   C: { w: 160, h: 132, tilt: 0.12, gap: 285 }, // 約 0.80：横長・たれ目ぎみ
+  D: { w: 172, h: 124, tilt: 0.12, gap: 288 }, // 約 0.70：C よりさらに横長
+  E: { w: 182, h: 116, tilt: 0.12, gap: 292 }, // 約 0.62：いちばん横長
 } as const;
 export type EyeVariant = keyof typeof EYE_VARIANTS;
-const DEFAULT_EYE: EyeVariant = "C";
+const DEFAULT_EYE: EyeVariant = "D";
 function currentEye(): (typeof EYE_VARIANTS)[EyeVariant] {
   let k: string | null = null;
   try {
@@ -59,6 +61,40 @@ function currentEye(): (typeof EYE_VARIANTS)[EyeVariant] {
   }
   const key = (k && k.toUpperCase() in EYE_VARIANTS ? k.toUpperCase() : DEFAULT_EYE) as EyeVariant;
   return EYE_VARIANTS[key];
+}
+
+/** 主人公の眉の有無。開発用に URL の `?brow=0|1` で切り替える（既定は 1 = あり）。 */
+function currentBrow(): boolean {
+  try {
+    return new URLSearchParams(globalThis.location?.search ?? "").get("brow") !== "0";
+  } catch {
+    return true;
+  }
+}
+
+/** やさしい眉：ゆるい弧で、内側は少し太く、先は細く消える。 */
+function softBrow(g: CanvasRenderingContext2D, x0: number, y0: number, len: number, thick: number, side: -1 | 1, tilt: number): void {
+  g.save();
+  g.translate(x0, y0);
+  g.rotate(side * tilt);
+  g.fillStyle = "#6a4030";
+  const N = 20;
+  const top: [number, number][] = [];
+  const bot: [number, number][] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N; // 0 = 眉頭（顔の中心側） → 1 = 眉尻
+    const x = side * (t - 0.5) * len * -1; // 眉頭が中心側
+    const arc = -Math.sin(Math.PI * t) * 16;
+    const th = thick * Math.pow(Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.85)), 0.7) * (1 - 0.35 * t);
+    top.push([x, arc - th / 2]);
+    bot.push([x, arc + th / 2]);
+  }
+  g.beginPath();
+  top.forEach(([x, y]) => g.lineTo(x, y));
+  for (let i = bot.length - 1; i >= 0; i--) g.lineTo(bot[i][0], bot[i][1]);
+  g.closePath();
+  g.fill();
+  g.restore();
 }
 
 function eye(g: CanvasRenderingContext2D, cx: number, cy: number, side: -1 | 1, closed: boolean, s: EyeSpec): void {
@@ -231,17 +267,26 @@ export function paintFace(closed: boolean, style: FaceStyle = "a", opts?: FaceOp
     g.ellipse(bx, by, 110, 66, 0, 0, Math.PI * 2);
     g.fill();
   }
-  // 眉（やわらかく細い）
-  g.strokeStyle = opts?.brow ?? "#a9786a";
-  g.lineWidth = 8;
-  g.lineCap = "round";
-  for (const sx of [-1, 1]) {
-    const bx = cx + sx * (sp.gap + 6);
-    const by = ey - sp.eye.h - 46;
-    g.beginPath();
-    g.moveTo(bx - 62, by + 8 + sx * sp.brow * -62);
-    g.quadraticCurveTo(bx, by - 18, bx + 62, by + 8 + sx * sp.brow * 62);
-    g.stroke();
+  // 眉（やわらかく細い）。主人公は濃い茶のやさしい眉（?brow=0 で消せる）
+  if (style === "s" && !opts?.brow) {
+    if (currentBrow()) {
+      for (const sx of [-1, 1] as const) {
+        const bx = cx + sx * sp.gap;
+        softBrow(g, bx + sx * 6, ey - sp.eye.h - 52, sp.eye.w * 1.4, 21, sx, 0.08);
+      }
+    }
+  } else {
+    g.strokeStyle = opts?.brow ?? "#a9786a";
+    g.lineWidth = 8;
+    g.lineCap = "round";
+    for (const sx of [-1, 1]) {
+      const bx = cx + sx * (sp.gap + 6);
+      const by = ey - sp.eye.h - 46;
+      g.beginPath();
+      g.moveTo(bx - 62, by + 8 + sx * sp.brow * -62);
+      g.quadraticCurveTo(bx, by - 18, bx + 62, by + 8 + sx * sp.brow * 62);
+      g.stroke();
+    }
   }
   eye(g, cx - sp.gap, ey, -1, closed, { ...sp.eye, iris: opts?.irisL ?? sp.eye.iris });
   eye(g, cx + sp.gap, ey, 1, closed, { ...sp.eye, iris: opts?.irisR ?? opts?.irisL ?? sp.eye.iris });
