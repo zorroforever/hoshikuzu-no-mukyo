@@ -5,7 +5,7 @@
  * 案の切り替え：?cat=a|b|c と ?face=a|b|c（README 参照）。
  */
 import * as THREE from "three";
-import { toon, toonMesh } from "./toon";
+import { toonChar as toon, toonMesh, CHAR_GRADIENT } from "./toon";
 import { paintFace, type FaceOpts, type FaceStyle } from "./faces";
 
 export interface Character {
@@ -157,7 +157,7 @@ function blade(pts: THREE.Vector3[], outward: (p: THREE.Vector3) => THREE.Vector
 /** 毛束のはば：根もと近くが太く、先へ向かって細く（blunt で先をぱっつんに残す）。 */
 const strandWidth = (W: number, blunt = 0) => (t: number): number => W * (blunt + (1 - blunt) * Math.pow(1 - Math.pow(t, 2.4), 0.55)) * (0.72 + 0.28 * Math.sin(Math.PI * Math.min(1, t * 1.15)));
 
-function hairTexture(bandY: number, hair?: string): THREE.CanvasTexture {
+function hairTexture(bandY: number, hair?: string, streakA = 0.18): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = 64;
   c.height = 256;
@@ -185,7 +185,7 @@ function hairTexture(bandY: number, hair?: string): THREE.CanvasTexture {
   g.fillStyle = hl;
   g.fillRect(0, y - 30, 64, 60);
   // 毛すじ
-  g.strokeStyle = "rgba(90,50,56,0.18)";
+  g.strokeStyle = `rgba(90,50,56,${streakA})`;
   g.lineWidth = 2;
   for (let i = 0; i < 9; i++) {
     const x = 4 + i * 7.5;
@@ -291,7 +291,7 @@ function buildHeroine(faceStyle: FaceVariant, look?: HeroineLook): Character {
   const patchGeo = new THREE.SphereGeometry(R * 1.003, 48, 28, Math.PI / 2 - 0.86, 1.72, 1.0, 1.22);
   patchGeo.scale(E.sx, E.sy, E.sz);
   deformGeo(patchGeo);
-  const faceMat = new THREE.MeshToonMaterial({ map: faceOpen, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const faceMat = new THREE.MeshToonMaterial({ map: faceOpen, gradientMap: CHAR_GRADIENT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const facePatch = new THREE.Mesh(patchGeo, faceMat);
   facePatch.receiveShadow = true;
   head.add(facePatch);
@@ -766,9 +766,9 @@ function lensTexture(dark = false): THREE.CanvasTexture {
   const g = c.getContext("2d")!;
   // 黒から深い紫へ。上に空の映りこみをほんのり
   const base = g.createLinearGradient(0, 0, 0, 192);
-  base.addColorStop(0, dark ? "#6a6a96" : "#5a44a0");
-  base.addColorStop(0.4, dark ? "#1c1c2c" : "#2a1a55");
-  base.addColorStop(1, dark ? "#030306" : "#08040f");
+  base.addColorStop(0, dark ? "#3a3a52" : "#2c2446");
+  base.addColorStop(0.35, "#0c0a14");
+  base.addColorStop(1, "#020204");
   g.fillStyle = base;
   g.fillRect(0, 0, 256, 192);
   // 斜めの小さな白いハイライト（1本）
@@ -923,9 +923,9 @@ function buildCat(variant: CatVariant): Character {
   const L = S.lens;
   const lensTex = lensTexture(variant === "s");
   const lensMat = new THREE.MeshBasicMaterial({ map: lensTex });
-  const frameMat = toon({ color: L.frame, rim: "#ffffff", rimStrength: 0.3 });
+  const frameMat = toon({ color: "#16131f", rim: "#8a86b0", rimStrength: 0.35 });
   const glasses = new THREE.Group();
-  const fw = L.frameW;
+  const fw = L.frameW + 0.012;
   for (const sx of [-1, 1]) {
     const frame = toonMesh(headPatch(P, sx * L.c, 0.03, L.hw + fw, L.hh + fw * 1.2, L.n, 1.03, L.tilt), frameMat, 0.003, LN);
     (frame.material as THREE.Material).side = THREE.DoubleSide;
@@ -1044,12 +1044,17 @@ function buildCat(variant: CatVariant): Character {
   };
   rebuildTail(0);
 
+  // 肩にのるときは、ゲームのカメラでも見えるよう中身を大きくする（root の拡縮は main.ts が持つ）
+  const inner = new THREE.Group();
+  for (const ch of [...root.children]) inner.add(ch);
+  root.add(inner);
   const st = { next: 0 };
   return {
     root,
     focus: new THREE.Vector3(0, 0.5, 0),
     setMounted(on) {
       mounted = on;
+      inner.scale.setScalar(on ? 1.55 : 1);
       st.next = 0;
     },
     update(dt, t, _speed) {
@@ -1079,27 +1084,41 @@ function buildCat(variant: CatVariant): Character {
  * 体は実寸（足の裏 y=0、頭のてっぺん約 1.5）。
  */
 const HEAD_S = 0.5;
+/**
+ * ちびキャラ（約 2.2 頭身）の共通の土台。頭は大きく、からだ（首から下）は旧い骨格を一様に縮めて
+ * ずんぐりとやわらかく。手足は太め、首は短く（頭が肩にのる）。主人公・Claude が使い、2 回目で他のヒロインにも使う。
+ */
+const CHIBI = {
+  bs: 0.6, // からだの縮み（y）
+  bx: 0.74, // からだの横・奥ゆき（y より太く）
+  headS: 0.86, // 頭の大きさ（旧 HEAD_S = 0.5）
+  headY: 0.88, // 頭の中心の高さ
+  limb: 1.32, // うで・あしの太さ
+  rootS: 1.25, // 全体（ゲーム内の背丈をそろえる）
+};
 const HAIR_PLAYER = "#8a5440";
 
 function buildPlayer(): Character {
   const root = new THREE.Group();
   root.name = "Heroine";
+  root.scale.setScalar(CHIBI.rootS);
   const body = new THREE.Group();
+  body.scale.set(CHIBI.bx, CHIBI.bs, CHIBI.bx);
   root.add(body);
 
   const skin = toon({ color: SKIN, rim: "#ffc6d8", rimStrength: 0.35 });
   const white = toon({ color: "#ffffff", rim: "#cfe0ff", rimStrength: 0.4, emissive: "#6a6666", side: THREE.DoubleSide });
   const lace = toon({ color: "#f6f2ff", rim: "#ffffff", rimStrength: 0.3, emissive: "#363440", side: THREE.DoubleSide });
   const darkRibbon = toon({ color: "#4a4660", rim: "#cfc8e8", rimStrength: 0.3 });
-  const hairMat = toon({ color: "#ffffff", map: hairTexture(0.3, HAIR_PLAYER), rim: "#ffd7c4", rimStrength: 0.5 });
+  const hairMat = toon({ color: "#ffffff", map: hairTexture(0.3, HAIR_PLAYER, 0.07), rim: "#ffd7c4", rimStrength: 0.5 });
   hairMat.side = THREE.DoubleSide;
   const capMat = toon({ color: "#ffffff", map: hairTexture(0.2, HAIR_PLAYER), rim: "#ffd7c4", rimStrength: 0.5 });
 
   // ---------------------------------------------------------------- 頭（ローカル：半径 0.3、HEAD_S 倍で載せる）
   const head = new THREE.Group();
-  head.scale.setScalar(HEAD_S);
-  head.position.set(0, 1.385, 0.005);
-  body.add(head);
+  head.scale.setScalar(CHIBI.headS);
+  head.position.set(0, CHIBI.headY, 0.005);
+  root.add(head);
   const R = 0.3;
   const E: Ell = { r: R, sx: 1.04, sy: 0.95, sz: 0.98 };
   const chin = (v: THREE.Vector3): THREE.Vector3 => {
@@ -1127,7 +1146,7 @@ function buildPlayer(): Character {
   const patchGeo = new THREE.SphereGeometry(R * 1.003, 48, 28, Math.PI / 2 - 0.86, 1.72, 1.0, 1.22);
   patchGeo.scale(E.sx, E.sy, E.sz);
   deformGeo(patchGeo);
-  const faceMat = new THREE.MeshToonMaterial({ map: faceOpen, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const faceMat = new THREE.MeshToonMaterial({ map: faceOpen, gradientMap: CHAR_GRADIENT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const facePatch = new THREE.Mesh(patchGeo, faceMat);
   facePatch.receiveShadow = true;
   head.add(facePatch);
@@ -1161,11 +1180,19 @@ function buildPlayer(): Character {
     parent.add(m);
     return m;
   };
-  // 前髪：中央よりすこし分けて、左右へやわらかく流す（おでこはほぼ隠れる）
-  for (const s of [-1, 1]) {
-    const a = [[0.06, 0.32, 0.5, 0.075], [0.3, 0.56, 0.38, 0.085], [0.56, 0.86, 0.22, 0.085], [0.86, 1.1, -0.05, 0.075]];
-    for (const [l0, l1, lat, W] of a) addStrand(strand(s * l0, 1.0, s * l1, lat + (s > 0 ? -0.03 : 0), 1.082, 1.1, 0.012), W, 0.016, 0);
-  }
+  // 前髪：中央でふんわり分けた、先がとがる厚みのある毛束をいくつも重ねる（おでこはほぼ隠れる）。外側は頬へ流す
+  const fringe: [number, number, number][] = [
+    [-0.78, 0.14, 0.1],
+    [-0.52, 0.3, 0.11],
+    [-0.27, 0.38, 0.11],
+    [-0.05, 0.3, 0.1],
+    [0.1, 0.34, 0.1],
+    [0.3, 0.4, 0.11],
+    [0.55, 0.3, 0.11],
+    [0.8, 0.16, 0.1],
+  ];
+  for (const [lon, endLat, W] of fringe) addStrand(strand(lon * 0.8, 1.05, lon * 1.06, endLat, 1.082, 1.105, 0.014), W, 0.05, 0.0);
+  for (const s of [-1, 1]) addStrand(strand(s * 1.0, 1.0, s * 1.16, -0.18, 1.085, 1.11, 0.012), 0.085, 0.045, 0.0);
   // 顔まわりの髪（耳のうしろから肩の前へ）：頭の丸みにそってから、むねのあたりまで波うって垂れる
   const sideLock = (s: number, lon0: number, j: number, endY: number, W: number): void => {
     const pts = strand(s * lon0, 0.85, s * (lon0 + 0.12), -0.55, 1.09, 1.13, 0.014, 9);
@@ -1175,17 +1202,17 @@ function buildPlayer(): Character {
       const t = i / steps;
       pts.push(new THREE.Vector3(s * (Math.abs(base.x) + 0.02 + 0.05 * Math.sin(t * 5.2 + j * 1.4)), base.y + (endY - base.y) * t, 0.13 + 0.1 * t + 0.02 * j));
     }
-    addStrand(pts, W, 0.02, 0.25, head, (p) => new THREE.Vector3(s * 0.3, 0.05, 1).add(new THREE.Vector3(0, 0, p.z * 0)));
+    addStrand(pts, W * 0.95, 0.05, 0.35, head, (p) => new THREE.Vector3(s * 0.3, 0.05, 1).add(new THREE.Vector3(0, 0, p.z * 0)));
   };
   for (const s of [-1, 1]) {
-    sideLock(s, 1.28, 0, -1.0, 0.085);
-    sideLock(s, 1.5, 1, -0.78, 0.095);
-    sideLock(s, 1.7, 2, -1.1, 0.08);
+    sideLock(s, 1.28, 0, -0.62, 0.095);
+    sideLock(s, 1.5, 1, -0.5, 0.1);
+    
   }
   // 後ろ髪：腰までのウェーブ。頭のうしろから背中へ、太く重なる房の面（すきまなし）を2枚かさねる
   const backHair = new THREE.Group();
   head.add(backHair);
-  const mantleTex = hairTexture(0.3, HAIR_PLAYER);
+  const mantleTex = hairTexture(0.3, HAIR_PLAYER, 0.08);
   mantleTex.wrapS = THREE.RepeatWrapping;
   mantleTex.repeat.set(3, 1);
   const mantleMat = toon({ color: "#ffffff", map: mantleTex, rim: "#ffd7c4", rimStrength: 0.5 });
@@ -1226,13 +1253,14 @@ function buildPlayer(): Character {
     g.computeVertexNormals();
     return toonMesh(g, mantleMat, 0.008, LINE);
   };
-  backHair.add(mantle(2.05, 0.12, -1.02, 0.34, 0.5, 0.34, 0.44, 3, 0.3, 0.07));
-  backHair.add(mantle(1.45, 0.1, -0.86, 0.35, 0.47, 0.36, 0.48, 4, 1.7, 0.06));
+  backHair.add(mantle(2.05, 0.12, -0.7, 0.34, 0.46, 0.34, 0.42, 3, 0.3, 0.07));
+  backHair.add(mantle(1.45, 0.1, -0.58, 0.35, 0.44, 0.36, 0.45, 4, 1.7, 0.06));
 
   // ---------------------------------------------------------------- つばの広い白い帽子
   const hat = new THREE.Group();
-  hat.position.set(0, 0.215, -0.015);
-  hat.rotation.set(-0.2, 0, 0.0);
+  hat.position.set(0, 0.225, -0.02);
+  hat.rotation.set(-0.26, 0, 0.0);
+  hat.scale.setScalar(0.9);
   const hatMat = toon({ color: "#ffffff", side: THREE.DoubleSide, rim: "#e8ecff", rimStrength: 0.4, emissive: "#34323a" });
   const hatGeo = lathe(
     smoothProfile([[0.0, 0.245], [0.15, 0.24], [0.28, 0.205], [0.345, 0.11], [0.352, 0.02], [0.42, 0.0], [0.5, -0.03], [0.58, -0.08], [0.575, -0.092], [0.5, -0.055], [0.36, -0.03]], 50),
@@ -1358,6 +1386,7 @@ function buildPlayer(): Character {
     hand.position.set(0, -0.425, 0);
     arm.add(hand);
     arm.rotation.z = sx * 0.34;
+    arm.scale.set(CHIBI.limb, 1, CHIBI.limb);
     body.add(arm);
     arms.push(arm);
   }
@@ -1381,25 +1410,26 @@ function buildPlayer(): Character {
     const strap = toonMesh(new THREE.TorusGeometry(0.03, 0.005, 6, 16, Math.PI).rotateY(Math.PI / 2), white, 0.002, LINE);
     strap.position.set(0, -0.495, 0.045);
     leg.add(strap);
+    leg.scale.set(CHIBI.limb, 1, CHIBI.limb);
     body.add(leg);
     legs.push(leg);
   }
 
   // 黒猫をのせる左肩（見る側から右：+X）
   const catMount = new THREE.Object3D();
-  catMount.position.set(0.14, 1.165, -0.015);
-  body.add(catMount);
+  catMount.position.set(0.24, 0.64, 0.05);
+  root.add(catMount);
 
   const state = { blink: 0, nextBlink: 2.5, gait: 0, wave: 0, nextWave: 4 };
   return {
     root,
-    focus: new THREE.Vector3(0, 1.0, 0),
+    focus: new THREE.Vector3(0, 0.8, 0),
     catMount,
     update(dt, t, speed) {
       const br = Math.sin(t * 1.8) * 0.5 + 0.5;
       dress.scale.set(skirtBase.x * (1 + br * 0.006), skirtBase.y * (1 + br * 0.008), skirtBase.z * (1 + br * 0.006));
       head.rotation.z = Math.sin(t * 0.9) * 0.015;
-      head.position.y = 1.385 + Math.sin(t * 1.8 + 0.4) * 0.003;
+      head.position.y = CHIBI.headY + Math.sin(t * 1.8 + 0.4) * 0.003;
       backHair.rotation.x = Math.sin(t * 1.2) * 0.02;
       state.nextBlink -= dt;
       if (state.nextBlink <= 0 && state.blink <= 0) {
@@ -1620,8 +1650,10 @@ function buildAiGirl(look: HeroineLook): Character {
 
   const root = new THREE.Group();
   root.name = "Heroine";
-  if (look.scale) root.scale.setScalar(look.scale);
+  const chibi = isC;
+  root.scale.setScalar((look.scale ?? 1) * (chibi ? CHIBI.rootS : 1));
   const body = new THREE.Group();
+  if (chibi) body.scale.set(CHIBI.bx, CHIBI.bs, CHIBI.bx);
   root.add(body);
 
   // ---- 色（heroines.json の look で上書きできる）
@@ -1646,9 +1678,9 @@ function buildAiGirl(look: HeroineLook): Character {
 
   // ---------------------------------------------------------------- 頭（ローカル：半径 0.3、HEAD_S 倍で載せる）
   const head = new THREE.Group();
-  head.scale.setScalar(HEAD_S);
-  head.position.set(0, 1.385, 0.005);
-  body.add(head);
+  head.scale.setScalar(chibi ? CHIBI.headS : HEAD_S);
+  head.position.set(0, chibi ? CHIBI.headY : 1.385, 0.005);
+  (chibi ? root : body).add(head);
   const R = 0.3;
   const E: Ell = { r: R, sx: 1.04, sy: 0.95, sz: 0.98 };
   const chin = (v: THREE.Vector3): THREE.Vector3 => {
@@ -1683,7 +1715,7 @@ function buildAiGirl(look: HeroineLook): Character {
   const patchGeo = new THREE.SphereGeometry(R * 1.003, 48, 28, Math.PI / 2 - 0.86, 1.72, 1.0, 1.22);
   patchGeo.scale(E.sx, E.sy, E.sz);
   chinGeo(patchGeo);
-  const faceMat = new THREE.MeshToonMaterial({ map: faceOpen, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const faceMat = new THREE.MeshToonMaterial({ map: faceOpen, gradientMap: CHAR_GRADIENT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const facePatch = new THREE.Mesh(patchGeo, faceMat);
   facePatch.receiveShadow = true;
   head.add(facePatch);
@@ -1695,7 +1727,7 @@ function buildAiGirl(look: HeroineLook): Character {
 
   // ---- 髪
   const shineC = isX || isP ? "rgba(255,255,255,0.7)" : isG ? "rgba(255,230,255,0.5)" : "rgba(255,200,150,0.55)";
-  const streakC = isX || isP ? "rgba(120,120,160,0.16)" : isG ? "rgba(60,40,120,0.2)" : "rgba(110,40,20,0.2)";
+  const streakC = isX || isP ? "rgba(120,120,160,0.16)" : isG ? "rgba(60,40,120,0.2)" : "rgba(110,40,20,0.07)";
   const rimH = isX || isP ? "#e8e4ff" : isG ? "#ffd0f0" : "#ffd7b4";
   const mkHair = (stops: string[], band: number, dbl = true): THREE.MeshToonMaterial => {
     const m = toon({ color: "#ffffff", map: hairGradTexture(band, stops, streakC, shineC), rim: rimH, rimStrength: 0.5 });
@@ -1730,8 +1762,9 @@ function buildAiGirl(look: HeroineLook): Character {
   // 前髪
   if (isC) {
     // 姫カットふうに、ひたいをそろえたぱっつん前髪
-    for (let i = -4; i <= 4; i++) addStrand(strand(i * 0.21, 1.0, i * 0.235, 0.36 - Math.abs(i) * 0.035, 1.082, 1.1, 0.012), 0.082, 0.016, 0.3);
-    for (const s of [-1, 1]) addStrand(strand(s * 1.0, 1.0, s * 1.12, -0.05, 1.082, 1.1, 0.012), 0.07, 0.016, 0);
+    // ふんわり：先のとがった厚みのある毛束をかさねる
+    for (const [lon, endLat, W] of [[-0.8, 0.16, 0.1], [-0.55, 0.3, 0.11], [-0.3, 0.36, 0.11], [-0.08, 0.3, 0.1], [0.12, 0.34, 0.1], [0.34, 0.38, 0.11], [0.58, 0.3, 0.11], [0.82, 0.16, 0.1]]) addStrand(strand(lon * 0.8, 1.05, lon * 1.06, endLat, 1.082, 1.105, 0.014), W, 0.05, 0);
+    for (const s of [-1, 1]) addStrand(strand(s * 1.0, 1.0, s * 1.16, -0.18, 1.085, 1.11, 0.012), 0.085, 0.045, 0);
   } else {
     // 中央をすこし分けて左右へ流す前髪（Codex は右へ多め、Gemini はふんわり長め）
     for (const s of [-1, 1]) {
@@ -1751,7 +1784,7 @@ function buildAiGirl(look: HeroineLook): Character {
       const t = i / steps;
       pts.push(new THREE.Vector3(s * (Math.abs(base.x) + 0.02 + sw * Math.sin(t * 5.2 + j * 1.4)), base.y + (endY - base.y) * t, 0.13 + 0.1 * t + 0.02 * j));
     }
-    addStrand(pts, W, 0.02, 0.25, head, () => new THREE.Vector3(s * 0.3, 0.05, 1));
+    addStrand(pts, W * (isC ? 0.9 : 1), isC ? 0.05 : 0.02, isC ? 0.4 : 0.25, head, () => new THREE.Vector3(s * 0.3, 0.05, 1));
   };
   const orangeHair = isP ? mkHair(["#f08a24", "#f6a850"], 0.3) : null;
   for (const s of [-1, 1]) {
@@ -1765,9 +1798,9 @@ function buildAiGirl(look: HeroineLook): Character {
       }
       continue;
     }
-    sideLock(s, 1.28, 0, isC ? -1.15 : -1.0, 0.085);
-    sideLock(s, 1.5, 1, isC ? -0.95 : -0.78, 0.095);
-    sideLock(s, 1.7, 2, isC ? -1.25 : isG ? -0.85 : -1.1, 0.08);
+    sideLock(s, 1.28, 0, isC ? -0.66 : -1.0, 0.085);
+    sideLock(s, 1.5, 1, isC ? -0.52 : -0.78, 0.095);
+    sideLock(s, 1.7, 2, isC ? -0.76 : isG ? -0.85 : -1.1, 0.08);
   }
   // 後ろ髪
   const backHair = new THREE.Group();
@@ -1779,7 +1812,7 @@ function buildAiGirl(look: HeroineLook): Character {
     m.side = THREE.DoubleSide;
     return m;
   })();
-  const len = isP ? -0.44 : isC ? -1.18 : isX ? -1.3 : -1.22;
+  const len = isP ? -0.44 : isC ? -0.7 : isX ? -1.3 : -1.22;
   backHair.add(hairMantle(mantleMat, { half: 2.05, yTop: 0.12, yEnd: len, rx0: 0.34, rx1: isP ? 0.4 : 0.5, rz0: 0.34, rz1: isP ? 0.38 : 0.44, locks: 3, phase: 0.3, hem: isP ? 0.02 : isC ? 0.025 : 0.07, wave: isP ? 0.3 : isC ? 0.25 : isX ? 0.6 : 1.1 }));
   backHair.add(hairMantle(mantleMat, { half: 1.45, yTop: 0.1, yEnd: len + 0.14, rx0: 0.35, rx1: isP ? 0.41 : 0.47, rz0: 0.36, rz1: isP ? 0.4 : 0.48, locks: 4, phase: 1.7, hem: isP ? 0.02 : isC ? 0.02 : 0.06, wave: isP ? 0.3 : isC ? 0.25 : isX ? 0.6 : 1.1 }));
 
@@ -2165,6 +2198,7 @@ function buildAiGirl(look: HeroineLook): Character {
       arm.add(rim);
     }
     arm.rotation.z = sx * 0.34;
+    if (chibi) arm.scale.set(CHIBI.limb, 1, CHIBI.limb);
     elbow.rotation.x = isX || isP ? 0 : -0.16;
     body.add(arm);
     arms.push(arm);
@@ -2257,6 +2291,7 @@ function buildAiGirl(look: HeroineLook): Character {
     const strapM = toonMesh(new THREE.TorusGeometry(0.03, 0.005, 6, 16, Math.PI).rotateY(Math.PI / 2), isG ? accentMat : trimMat, 0.002, LINE);
     strapM.position.set(0, -0.495, 0.045);
     leg.add(strapM);
+    if (chibi) leg.scale.set(CHIBI.limb, 1, CHIBI.limb);
     body.add(leg);
     legs.push(leg);
   }
@@ -2319,12 +2354,12 @@ function buildAiGirl(look: HeroineLook): Character {
   const dressBase = dress.scale.clone();
   return {
     root,
-    focus: new THREE.Vector3(0, 1.0, 0),
+    focus: new THREE.Vector3(0, chibi ? 0.8 : 1.0, 0),
     update(dt, t, speed) {
       const br = Math.sin(t * 1.8) * 0.5 + 0.5;
       dress.scale.set(dressBase.x * (1 + br * 0.006), dressBase.y * (1 + br * 0.008), dressBase.z * (1 + br * 0.006));
       head.rotation.z = Math.sin(t * 0.9) * 0.015 + (isG ? 0.05 : 0);
-      head.position.y = 1.385 + Math.sin(t * 1.8 + 0.4) * 0.003;
+      head.position.y = (chibi ? CHIBI.headY : 1.385) + Math.sin(t * 1.8 + 0.4) * 0.003;
       backHair.rotation.x = Math.sin(t * 1.2) * 0.02;
       state.nextBlink -= dt;
       if (state.nextBlink <= 0 && state.blink <= 0) {
