@@ -520,6 +520,7 @@ type W = typeof window & {
   __pairClear: () => void;
   __blur: (a: number) => void;
   __lineup: (ids: string[], gap?: number) => void;
+  __gait: (n: number, dt?: number, speed?: number) => void;
   __cam: (dx: number, dy: number, dz: number, ly: number, fov: number, lx?: number) => void;
   __ui: Ui;
   __step: (n: number, dt?: number) => void;
@@ -619,6 +620,10 @@ dw.__lineup = (ids, gap = 0.9) => {
     pairChars.push(ch);
   });
   player.visible = withPlayer;
+};
+// __lineup の NPC を歩行中の姿勢にする（n 回 update。開発用）
+dw.__gait = (n, dt = 0.05, speed = 2) => {
+  for (const c of pairChars) for (let i = 0; i < n; i++) c.update(dt, i * dt, speed);
 };
 // カメラ：主人公位置からの相対。dx,dy,dz = カメラ、lx,ly = 見る点
 dw.__cam = (dx, dy, dz, ly, fov, lx = 0) => {

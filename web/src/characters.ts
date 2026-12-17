@@ -1841,7 +1841,7 @@ function buildAiGirl(look: HeroineLook): Character {
 
   const root = new THREE.Group();
   root.name = "Heroine";
-  const chibi = isC;
+  const chibi = true; // 4人とも主人公と同じちびの体
   root.scale.setScalar((look.scale ?? 1) * (chibi ? CHIBI.rootS : 1));
   const body = new THREE.Group();
   if (chibi) body.scale.set(CHIBI.bx, CHIBI.bs, CHIBI.bx);
@@ -1865,7 +1865,6 @@ function buildAiGirl(look: HeroineLook): Character {
   const laceMat = toon({ color: "#f6f2ff", rim: "#ffffff", rimStrength: 0.3, emissive: "#363440", side: THREE.DoubleSide });
   const accentMat = mk(accent, isG ? "#a07a10" : "#331a0c", "#fff0d8");
   const ribbonMat = mk(ribbonC, isC ? "#16131c" : "#1a1a40", "#cfc8e8");
-  const shoeMat = mk(shoeC, "#2a2424");
 
   // ---------------------------------------------------------------- 頭（ローカル：半径 0.3、HEAD_S 倍で載せる）
   const head = new THREE.Group();
@@ -2036,9 +2035,9 @@ function buildAiGirl(look: HeroineLook): Character {
       }
       continue;
     }
-    sideLock(s, 1.28, 0, isC ? -0.66 : -1.0, 0.085);
-    sideLock(s, 1.5, 1, isC ? -0.52 : -0.78, 0.095);
-    sideLock(s, 1.7, 2, isC ? -0.76 : isG ? -0.85 : -1.1, 0.08);
+    sideLock(s, 1.28, 0, isC ? -0.66 : -0.7, 0.085);
+    sideLock(s, 1.5, 1, isC ? -0.52 : -0.56, 0.095);
+    sideLock(s, 1.7, 2, isC ? -0.76 : isG ? -0.7 : -0.76, 0.08);
   }
   // 後ろ髪
   const backHair = new THREE.Group();
@@ -2050,7 +2049,7 @@ function buildAiGirl(look: HeroineLook): Character {
     m.side = THREE.DoubleSide;
     return m;
   })();
-  const len = isP ? -0.44 : isC ? -0.7 : isX ? -1.3 : -1.22;
+  const len = isP ? -0.44 : isC ? -0.7 : isX ? -0.74 : -0.7;
   backHair.add(hairMantle(mantleMat, { half: 2.05, yTop: 0.12, yEnd: len, rx0: 0.34, rx1: isP ? 0.4 : 0.5, rz0: 0.34, rz1: isP ? 0.38 : 0.44, locks: 3, phase: 0.3, hem: isP ? 0.02 : isC ? 0.025 : 0.07, wave: isP ? 0.3 : isC ? 0.25 : isX ? 0.6 : 1.1 }));
   backHair.add(hairMantle(mantleMat, { half: 1.45, yTop: 0.1, yEnd: len + 0.14, rx0: 0.35, rx1: isP ? 0.41 : 0.47, rz0: 0.36, rz1: isP ? 0.4 : 0.48, locks: 4, phase: 1.7, hem: isP ? 0.02 : isC ? 0.02 : 0.06, wave: isP ? 0.3 : isC ? 0.25 : isX ? 0.6 : 1.1 }));
 
@@ -2488,6 +2487,20 @@ function buildAiGirl(look: HeroineLook): Character {
   const legs: THREE.Group[] = [];
   const tightMat = mk("#1c1c22", "#2c2c34", "#9a9ab8");
   const sockMat = isC ? mk("#f4ecdc", "#5e584c", "#fff3e0") : isX ? mk("#ffffff", "#6a6666") : mk("#ffffff", "#6a6666");
+  // 主人公のローファーと同じ作り。革の色は shoeC、サドルは少し明るく、底とヒールは少し濃く
+  const GROUND_Y = -0.521;
+  const heelH = currentHeel() === 1 ? 0.016 : 0.028;
+  const shoeCol = new THREE.Color(shoeC);
+  const tone = (l: number, sat = 1): string => {
+    const h = { h: 0, s: 0, l: 0 };
+    shoeCol.getHSL(h);
+    return "#" + new THREE.Color().setHSL(h.h, h.s * sat, THREE.MathUtils.clamp(l, 0, 1)).getHexString();
+  };
+  const shoeL = shoeCol.getHSL({ h: 0, s: 0, l: 0 }).l;
+  const loafer = toon({ color: shoeC, rim: "#ffffff", rimStrength: 0.3, emissive: tone(shoeL * 0.3), side: THREE.DoubleSide });
+  const saddleM = toon({ color: tone(shoeL > 0.7 ? shoeL * 0.96 : shoeL + 0.12), rim: "#ffffff", rimStrength: 0.25, emissive: tone(shoeL * 0.28) });
+  const soleM = toon({ color: tone(shoeL > 0.7 ? shoeL * 0.85 : shoeL * 0.8, 0.6), rim: null, emissive: tone(shoeL * 0.1) });
+  const heelM = toon({ color: tone(shoeL > 0.7 ? shoeL * 0.62 : shoeL * 0.7, 0.7), rim: null, emissive: tone(shoeL * 0.1) });
   for (const sx of [-1, 1]) {
     const leg = new THREE.Group();
     leg.position.set(sx * 0.062, 0.52, 0);
@@ -2505,29 +2518,44 @@ function buildAiGirl(look: HeroineLook): Character {
       cuff.position.y = -0.4;
       leg.add(cuff);
     }
-    // くつ（Claude：茶の編み上げブーツ丈、Codex：白いブーツ、Gemini：紫のくつ）
-    const foot = toonMesh(sphere(0.04, 0.98, 0.7, 2.0, 18), shoeMat, 0.004, LINE);
-    foot.position.set(0, -0.485, 0.03);
-    leg.add(foot);
-    if (!isG) {
-      const shaft = toonMesh(lathe(smoothProfile([[0.0, -0.5], [0.036, -0.49], [0.04, -0.44], [0.038, -0.4], [0.0, -0.4]], 8), 20), shoeMat, 0.004, LINE);
-      leg.add(shaft);
-    }
+    // くつ：主人公と同じ作りのローファー（革の甲・履き口・サドルとひし形・底・ブロックヒール）。色は各キャラの shoeC
     if (isP) {
-      // ハイカットスニーカー：白・黒（つま先）・オレンジ（足首のライン）
-      const cap = toonMesh(sphere(0.03, 0.98, 0.7, 1.3, 14), mk("#2a2a30", "#2a2a30", "#9a9ab0"), 0.003, LINE);
-      cap.position.set(0, -0.49, 0.062);
-      leg.add(cap);
-      const ankle = toonMesh(new THREE.TorusGeometry(0.039, 0.006, 6, 18).rotateX(Math.PI / 2), accentMat, 0.002, LINE);
-      ankle.position.y = -0.405;
-      leg.add(ankle);
-      const heel = toonMesh(sphere(0.02, 1, 1.4, 0.8, 10), mk("#2a2a30", "#2a2a30", "#9a9ab0"), 0.002, LINE);
-      heel.position.set(0, -0.46, -0.032);
-      leg.add(heel);
+      // タイツの上に、白いくるぶしソックス
+      const anklet = toonMesh(new THREE.CylinderGeometry(0.031, 0.033, 0.034, 18), sockMat, 0.002, LINE);
+      anklet.position.set(0, -0.447, 0);
+      leg.add(anklet);
     }
-    const strapM = toonMesh(new THREE.TorusGeometry(0.03, 0.005, 6, 16, Math.PI).rotateY(Math.PI / 2), isG ? accentMat : trimMat, 0.002, LINE);
-    strapM.position.set(0, -0.495, 0.045);
-    leg.add(strapM);
+    const foot = new THREE.Group();
+    foot.position.set(0, GROUND_Y + 0.0035, 0.05);
+    foot.rotation.x = heelH / 0.085;
+    const fy = (y: number): number => y - (GROUND_Y + 0.0035);
+    const upper = toonMesh(sphere(0.04, 1.0, 0.62, 1.95, 20), loafer, 0.004, LINE);
+    upper.position.set(0, fy(-0.487), 0.028 - 0.05);
+    foot.add(upper);
+    const collarS = toonMesh(new THREE.CylinderGeometry(0.037, 0.041, 0.03, 18, 1, true), loafer, 0.003, LINE);
+    collarS.position.set(0, fy(-0.469), -0.001 - 0.05);
+    foot.add(collarS);
+    const sole = toonMesh(sphere(0.042, 1, 0.2, 2.0, 18), soleM, 0.004, LINE);
+    sole.position.set(0, fy(-0.509), 0.028 - 0.05);
+    foot.add(sole);
+    const saddle = toonMesh(new THREE.TorusGeometry(0.035, 0.0095, 6, 16, Math.PI).rotateY(Math.PI / 2), saddleM, 0.002, LINE);
+    saddle.scale.set(1, 0.7, 1);
+    saddle.position.set(0, fy(-0.494), 0.046 - 0.05);
+    foot.add(saddle);
+    const gem = toonMesh(new THREE.OctahedronGeometry(0.012, 0), saddleM, 0.002, LINE);
+    gem.scale.set(1, 1.2, 0.5);
+    gem.position.set(0, fy(-0.458), 0.05 - 0.05);
+    foot.add(gem);
+    const shine = new THREE.Mesh(sphere(0.005, 1.3, 0.6, 1.0, 8), new THREE.MeshBasicMaterial({ color: "#ffffff" }));
+    shine.position.set(0, fy(-0.469), 0.092 - 0.05);
+    shine.rotation.x = -0.5;
+    foot.add(shine);
+    leg.add(foot);
+    // ブロックヒール：靴のかかとの真下。つま先の底とヒールの底は、どちらも地面に接する
+    const hh = heelH + 0.012;
+    const heelB = toonMesh(new THREE.BoxGeometry(0.058, hh, 0.034), heelM, 0.003, LINE);
+    heelB.position.set(0, GROUND_Y + hh / 2, -0.022);
+    leg.add(heelB);
     if (chibi) leg.scale.set(CHIBI.limb, 1, CHIBI.limb);
     body.add(leg);
     legs.push(leg);
@@ -2566,17 +2594,17 @@ function buildAiGirl(look: HeroineLook): Character {
   if (isX) {
     const scaleW = toon({ color: "#ffffff", rim: "#e8e4ff", rimStrength: 0.5, emissive: "#6a6676" });
     const scaleL = toon({ color: "#cdbcf4", rim: "#ffffff", rimStrength: 0.5, emissive: "#3a2f66" });
-    tail = buildChainTail({ n: 9, len: 0.78, r0: 0.062, r1: 0.014, kind: "scale", mat: (i) => (i >= 7 ? scaleL : scaleW) });
-    tail.root.position.set(0, 0.8, -0.14);
-    tail.root.rotation.x = -1.75;
+    tail = buildChainTail({ n: 9, len: 1.25, r0: 0.062, r1: 0.014, kind: "scale", mat: (i) => (i >= 7 ? scaleL : scaleW) });
+    tail.root.position.set(0, 0.72, -0.3);
+    tail.root.rotation.x = -2.0;
     tailBase = [-0.08, -0.1, -0.12, -0.14, -0.14, -0.12, -0.1, -0.06, 0.0];
     body.add(tail.root);
   }
   if (isG) {
     const fur = (i: number): THREE.Material => toon({ color: i < 3 ? "#5b86f0" : i < 6 ? "#8a5ce0" : "#ff8fc8", rim: "#ffe0f6", rimStrength: 0.5, emissive: i < 3 ? "#142060" : i < 6 ? "#241a60" : "#60203a" });
-    tail = buildChainTail({ n: 8, len: 0.62, r0: 0.04, r1: 0.05, kind: "fluff", mat: fur });
-    tail.root.position.set(0, 0.74, -0.12);
-    tail.root.rotation.x = -1.35;
+    tail = buildChainTail({ n: 8, len: 1.0, r0: 0.04, r1: 0.05, kind: "fluff", mat: fur });
+    tail.root.position.set(0, 0.7, -0.3);
+    tail.root.rotation.x = -1.8;
     tailBase = [0.12, 0.14, 0.18, 0.2, 0.2, 0.18, 0.14, 0.1];
     body.add(tail.root);
     // しっぽのさきの四芒星
