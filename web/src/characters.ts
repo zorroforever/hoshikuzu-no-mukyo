@@ -1092,7 +1092,7 @@ const CHIBI = {
   bs: 0.6, // からだの縮み（y）
   bx: 0.74, // からだの横・奥ゆき（y より太く）
   headS: 0.86, // 頭の大きさ（旧 HEAD_S = 0.5）
-  headY: 0.88, // 頭の中心の高さ
+  headY: 0.98, // 頭の中心の高さ（あごと襟の間に短い首がのぞくよう、0.88 から上げた）
   limb: 1.32, // うで・あしの太さ
   rootS: 1.25, // 全体（ゲーム内の背丈をそろえる）
 };
@@ -1130,6 +1130,27 @@ function jaggedCapEdge(geo: THREE.SphereGeometry, len: number, seed: number): TH
   }
   geo.computeVertexNormals();
   return geo;
+}
+
+
+/** ちびキャラの首：細く短い筒。顔の肌になじむようリムライトを切り、上（あごの下）ほど少し暗くして、あごの影にする。 */
+function makeNeck(line: string): THREE.Mesh {
+  const geo = new THREE.CylinderGeometry(0.044, 0.05, 0.15, 20, 4);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const top = new THREE.Color("#d9aa98");
+  const mid = new THREE.Color("#f8e4d8");
+  const cols: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.min(1, Math.max(0, (pos.getY(i) + 0.075) / 0.15)); // 0 = 下、1 = 上
+    const c = mid.clone().lerp(top, Math.pow(t, 1.6));
+    cols.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  const mat = toon({ color: "#ffffff", rim: null });
+  mat.vertexColors = true;
+  const neck = toonMesh(geo, mat, 0.004, line);
+  neck.position.set(0, 1.2, 0.0);
+  return neck;
 }
 
 function buildPlayer(): Character {
@@ -1380,8 +1401,7 @@ function buildPlayer(): Character {
   head.add(hat);
 
   // ---------------------------------------------------------------- 首・胴・ワンピース
-  const neck = toonMesh(new THREE.CylinderGeometry(0.032, 0.036, 0.1, 16), skin, 0.004, LINE);
-  neck.position.set(0, 1.2, 0.0);
+  const neck = makeNeck(LINE);
   body.add(neck);
 
   // ワンピース：ノースリーブの身ごろ → ゆるくしぼった腰 → ひざ丈のふんわり広がるスカート
@@ -2008,8 +2028,7 @@ function buildAiGirl(look: HeroineLook): Character {
   }
 
   // ---------------------------------------------------------------- 首・胴・服
-  const neck = toonMesh(new THREE.CylinderGeometry(0.032, 0.036, 0.1, 16), skin, 0.004, LINE);
-  neck.position.set(0, 1.2, 0.0);
+  const neck = makeNeck(LINE);
   body.add(neck);
 
   // 身ごろ → 腰 → スカートのなめらかな輪郭（上から下へ）。スカートのすそ丈だけ design ごとに変える
