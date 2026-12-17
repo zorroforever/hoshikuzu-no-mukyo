@@ -1079,7 +1079,7 @@ function buildCat(variant: CatVariant): Character {
 
 /**
  * 設定画（docs/design/ref/heroine-cat-sheet.jpg）の主人公：つばの広い白い帽子、腰までのウェーブした栗色の髪、
- * 丸い襟と細いリボンの白いノースリーブのワンピース、白いストラップサンダル。5.5 頭身ほどのすらりとした体。
+ * 丸い襟と細いリボンの白いノースリーブのワンピース、白いローファー。5.5 頭身ほどのすらりとした体。
  * 頭まわり（顔・髪・帽子）は旧い頭のローカル座標（半径 0.3）で組み、HEAD_S 倍に縮めて載せる。
  * 体は実寸（足の裏 y=0、頭のてっぺん約 1.5）。
  */
@@ -1512,25 +1512,47 @@ function buildPlayer(): Character {
     arms.push(arm);
   }
 
-  // ---------------------------------------------------------------- 脚と白いストラップサンダル
+  // ---------------------------------------------------------------- 脚と白いローファー
   const legs: THREE.Group[] = [];
+  // ごく淡いアイボリーの革と淡いグレーの底：真っ白だと白いワンピースに溶けるので、影で輪郭を出す
+  const shoeMat = toon({ color: "#fbf7ee", rim: "#ffffff", rimStrength: 0.3, emissive: "#55514a", side: THREE.DoubleSide });
+  const saddleMat = toon({ color: "#efe6d2", rim: "#ffffff", rimStrength: 0.25, emissive: "#3c382f" });
+  const soleMat = toon({ color: "#d6d3de", rim: null, emissive: "#1e1d24" });
+  const sockMat = toon({ color: "#ffffff", rim: null, emissive: "#4a4848" });
+  const shineMat = new THREE.MeshBasicMaterial({ color: "#ffffff" });
   for (const sx of [-1, 1]) {
     const leg = new THREE.Group();
     leg.position.set(sx * 0.062, 0.52, 0);
     const lg = toonMesh(lathe(smoothProfile([[0, -0.465], [0.028, -0.46], [0.031, -0.41], [0.038, -0.33], [0.04, -0.25], [0.037, -0.17], [0.047, -0.07], [0.05, -0.01], [0, 0.0]], 14), 20), skin, 0.005, LINE);
     leg.add(lg);
-    const foot = toonMesh(sphere(0.036, 0.95, 0.6, 2.0, 18), skin, 0.004, LINE);
-    foot.position.set(0, -0.485, 0.03);
-    leg.add(foot);
-    const sole = toonMesh(sphere(0.036, 1, 0.3, 2.2, 18), white, 0.004, LINE);
-    sole.position.set(0, -0.507, 0.03);
+    // 白いローファー：革の甲、足首をつつむ履き口、サドル（甲の帯）と小さなひし形、厚めの底と低い四角いかかと
+    const sock = toonMesh(new THREE.CylinderGeometry(0.031, 0.033, 0.034, 18), sockMat, 0.002, LINE);
+    sock.position.set(0, -0.447, 0);
+    leg.add(sock);
+    const upper = toonMesh(sphere(0.04, 1.0, 0.62, 1.95, 20), shoeMat, 0.004, LINE);
+    upper.position.set(0, -0.487, 0.028);
+    leg.add(upper);
+    const collar = toonMesh(new THREE.CylinderGeometry(0.037, 0.041, 0.03, 18, 1, true), shoeMat, 0.003, LINE);
+    collar.position.set(0, -0.469, -0.001);
+    leg.add(collar);
+    const sole = toonMesh(sphere(0.042, 1, 0.2, 2.0, 18), soleMat, 0.004, LINE);
+    sole.position.set(0, -0.509, 0.028);
     leg.add(sole);
-    const ankle = toonMesh(new THREE.TorusGeometry(0.026, 0.005, 6, 18).rotateX(Math.PI / 2), white, 0.002, LINE);
-    ankle.position.set(0, -0.448, 0);
-    leg.add(ankle);
-    const strap = toonMesh(new THREE.TorusGeometry(0.03, 0.005, 6, 16, Math.PI).rotateY(Math.PI / 2), white, 0.002, LINE);
-    strap.position.set(0, -0.495, 0.045);
-    leg.add(strap);
+    const heel = toonMesh(new THREE.BoxGeometry(0.066, 0.022, 0.044), soleMat, 0.003, LINE);
+    heel.position.set(0, -0.51, -0.02);
+    leg.add(heel);
+    const saddle = toonMesh(new THREE.TorusGeometry(0.035, 0.0095, 6, 16, Math.PI).rotateY(Math.PI / 2), saddleMat, 0.002, LINE);
+    saddle.scale.set(1, 0.7, 1);
+    saddle.position.set(0, -0.494, 0.046);
+    leg.add(saddle);
+    const gem = toonMesh(new THREE.OctahedronGeometry(0.012, 0), saddleMat, 0.002, LINE);
+    gem.scale.set(1, 1.2, 0.5);
+    gem.position.set(0, -0.458, 0.05);
+    leg.add(gem);
+    const shine = new THREE.Mesh(sphere(0.005, 1.3, 0.6, 1.0, 8), shineMat);
+    shine.position.set(0, -0.469, 0.092);
+    shine.rotation.x = -0.5;
+    leg.add(shine);
     leg.scale.set(CHIBI.limb, 1, CHIBI.limb);
     body.add(leg);
     legs.push(leg);
