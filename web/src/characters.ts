@@ -1132,6 +1132,17 @@ function jaggedCapEdge(geo: THREE.SphereGeometry, len: number, seed: number): TH
   return geo;
 }
 
+/** ヒロイン4人の顔。開発用に URL の `?hface=0|1` で切り替える（0 = 旧い顔、1 = 主人公と同じ作り（既定））。 */
+function currentHFace(): 0 | 1 {
+  let k: string | null = null;
+  try {
+    k = new URLSearchParams(globalThis.location?.search ?? "").get("hface");
+  } catch {
+    k = null;
+  }
+  return k === "0" ? 0 : 1;
+}
+
 /** ローファーのヒールの案。開発用に URL の `?heel=0|1|2` で切り替える（0 = 旧案、1 = 低め、2 = やや高め（既定））。 */
 function currentHeel(): 0 | 1 | 2 {
   let k: string | null = null;
@@ -1863,11 +1874,24 @@ function buildAiGirl(look: HeroineLook): Character {
   (chibi ? root : body).add(head);
   const R = 0.3;
   const E: Ell = { r: R, sx: 1.04, sy: 0.95, sz: 0.98 };
+  const newFace = currentHFace() === 1;
+  const FLAT = 0.3;
+  const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const chin = (v: THREE.Vector3): THREE.Vector3 => {
     const k = Math.min(1, Math.max(0, -v.y / (R * 0.95)));
-    const f = (1 - 0.2 * Math.pow(k, 1.45)) * (1 + 0.045 * Math.sin(Math.PI * k));
+    if (!newFace) {
+      const f0 = (1 - 0.2 * Math.pow(k, 1.45)) * (1 + 0.045 * Math.sin(Math.PI * k));
+      v.x *= f0;
+      v.z *= f0;
+      return v;
+    }
+    // 主人公と同じ：丸いあご、平らな横顔、下端を少し平らに（k=0 で傾きを持たない）
+    const f = (1 - 0.04 * Math.pow(k, 2.6)) * (1 + 0.09 * Math.sin(Math.PI * Math.pow(k, 1.4)));
+    const s = v.y / R;
+    const fl = v.z > 0 ? 1 + FLAT * s * s * (1 - smooth(0.55, 0.85, Math.abs(s))) * (s > 0 ? 0.5 : 1) * Math.min(1, v.z / (R * 0.5)) : 1;
     v.x *= f;
-    v.z *= f;
+    v.z *= f * fl;
+    if (k > 0.75) v.y *= 1 - 0.1 * Math.pow((k - 0.75) / 0.25, 2);
     return v;
   };
   const hP: PFn = (lon, lat, k = 1) => chin(ellP(E, lon, lat, k));
@@ -1883,13 +1907,17 @@ function buildAiGirl(look: HeroineLook): Character {
     return g;
   };
   head.add(toonMesh(chinGeo(sphere(R, E.sx, E.sy, E.sz, 56)), skin, 0.009, LINE));
-  const faceOpts: FaceOpts = isC
+  const oldOpts: FaceOpts = isC
     ? { irisL: [eyeA, "#f6c070"], low: "#ffe6bc", pupil: "#3a1c08", mouth: "calm", brow: "#8a4a2a", eyeH: 168, eyeW: 140, tilt: 0.03, blush: 0.55 }
     : isX
       ? { irisL: [eyeA, "#e6dcff"], low: "#f4eeff", pupil: "#3a2f5c", mouth: "calm", brow: "#9a98b4", eyeH: 160, eyeW: 140, tilt: -0.09, blush: 0.45 }
       : isP
         ? { irisL: [eyeA, "#ffd28a"], low: "#fff0cc", pupil: "#3a1c08", mouth: "smile", brow: "#8a8d9c", eyeH: 160, eyeW: 138, tilt: -0.03, blush: 0.4 }
         : { irisL: [eyeA, "#ffc2dc"], irisR: [eyeB, "#fff0a0"], low: "#fff4d8", pupil: "#3a1040", slit: true, mouth: "cat", brow: "#7a60c0", eyeH: 190, eyeW: 154, tilt: 0.05, blush: 0.85 };
+  // 新しい顔：主人公の案D（横長 w172/h124、間隔 288）に目の形をそろえ、色・瞳・口・ほお紅・眉の色は各自のまま。傾きは性格の範囲で主人公（0.12）へ寄せる
+  const faceOpts: FaceOpts = newFace
+    ? { ...oldOpts, soft: true, eyeW: isG ? 182 : 172, eyeH: isG ? 136 : 124, gap: isG ? 296 : 288, tilt: isC ? 0.1 : isX ? 0.0 : isP ? 0.06 : 0.04 }
+    : oldOpts;
   const faceOpen = paintFace(false, "s", faceOpts);
   const faceShut = paintFace(true, "s", faceOpts);
   const patchGeo = new THREE.SphereGeometry(R * 1.003, 48, 28, Math.PI / 2 - 0.86, 1.72, 1.0, 1.22);
@@ -1899,6 +1927,14 @@ function buildAiGirl(look: HeroineLook): Character {
   const facePatch = new THREE.Mesh(patchGeo, faceMat);
   facePatch.receiveShadow = true;
   head.add(facePatch);
+  if (newFace) {
+    // 主人公と同じ小さな鼻筋（リムライトなし）
+    const noseMat = toon({ color: "#f8e4d8", rim: null });
+    const nose = new THREE.Mesh(sphere(0.016, 0.6, 0.7, 1.35, 14), noseMat);
+    nose.position.copy(hP(0, -0.39, 1.0)).add(new THREE.Vector3(0, 0, -0.008));
+    nose.rotation.x = 0.35;
+    head.add(nose);
+  }
   for (const sx of [-1, 1]) {
     const ear = toonMesh(sphere(0.045, 0.6, 1, 0.9, 16), skin);
     ear.position.set(sx * R * 1.02, -0.02, 0);
@@ -1921,7 +1957,10 @@ function buildAiGirl(look: HeroineLook): Character {
   (back.material as THREE.Material).side = THREE.DoubleSide;
   back.position.set(0, 0.015, -0.01);
   head.add(back);
-  const top = toonMesh(new THREE.SphereGeometry(R * 1.09, 48, 20, 0, Math.PI * 2, 0, 1.35).scale(1.04, 0.98, 1.0), capMat, 0.009, LINE);
+  const topGeo = new THREE.SphereGeometry(R * 1.09, newFace ? 72 : 48, 20, 0, Math.PI * 2, 0, 1.35);
+  // 新しい顔：キャップの前端をぎざぎざに持ち上げて、おでこの一直線をなくす（主人公と同じ処理）
+  if (newFace) jaggedCapEdge(topGeo, 1.35, 0.4);
+  const top = toonMesh(topGeo.scale(1.04, 0.98, 1.0), capMat, 0.009, LINE);
   top.position.set(0, 0.01, 0);
   head.add(top);
   const strand = (lon0: number, lat0: number, lon1: number, lat1: number, k0: number, k1: number, bulge = 0.02, n = 12): THREE.Vector3[] => {
@@ -1943,7 +1982,26 @@ function buildAiGirl(look: HeroineLook): Character {
   if (isC) {
     // 姫カットふうに、ひたいをそろえたぱっつん前髪
     // ふんわり：先のとがった厚みのある毛束をかさねる
-    for (const [lon, endLat, W] of [[-0.8, 0.16, 0.1], [-0.55, 0.3, 0.11], [-0.3, 0.36, 0.11], [-0.08, 0.3, 0.1], [0.12, 0.34, 0.1], [0.34, 0.38, 0.11], [0.58, 0.3, 0.11], [0.82, 0.16, 0.1]]) addStrand(strand(lon * 0.8, 1.05, lon * 1.06, endLat, 1.082, 1.105, 0.014), W, 0.05, 0);
+    if (!newFace) {
+      for (const [lon, endLat, W] of [[-0.8, 0.16, 0.1], [-0.55, 0.3, 0.11], [-0.3, 0.36, 0.11], [-0.08, 0.3, 0.1], [0.12, 0.34, 0.1], [0.34, 0.38, 0.11], [0.58, 0.3, 0.11], [0.82, 0.16, 0.1]]) addStrand(strand(lon * 0.8, 1.05, lon * 1.06, endLat, 1.082, 1.105, 0.014), W, 0.05, 0);
+    } else {
+      // 主人公と同じ中分けのシースルー：毛先は少しそろえつつ、長さを毛束ごとにずらして一直線を避ける
+      const half: [number, number, number, number, number, number][] = [
+        [0.03, 0.1, 0.34, 0.07, 0.04, 1.1],
+        [0.12, 0.24, 0.26, 0.1, 0.05, 1.105],
+        [0.3, 0.4, 0.31, 0.045, 0.04, 1.1],
+        [0.38, 0.55, 0.27, 0.1, 0.05, 1.105],
+        [0.64, 0.84, 0.15, 0.1, 0.05, 1.105],
+        [0.88, 1.08, 0.02, 0.09, 0.045, 1.11],
+      ];
+      const list: [number, number, number, number, number, number][] = [];
+      for (const [l0, l1, e, W, t, k] of half) {
+        list.push([-l0, -l1, e, W, t, k]);
+        list.push([l0 * 1.02, l1 * 1.03, e - 0.03 * Math.sin(l0 * 9), W * 0.96, t, k]);
+      }
+      list.push([-0.13, -0.3, 0.38, 0.09, 0.04, 1.085], [0.13, 0.3, 0.36, 0.09, 0.04, 1.085], [-0.5, -0.7, 0.34, 0.09, 0.04, 1.085], [0.5, 0.72, 0.32, 0.09, 0.04, 1.085]);
+      for (const [l0, l1, e, W, t, k] of list) addStrand(strand(l0 * 0.9, 1.05, l1, e, k - 0.02, k, 0.014), W, t, 0.1);
+    }
     for (const s of [-1, 1]) addStrand(strand(s * 1.0, 1.0, s * 1.16, -0.18, 1.085, 1.11, 0.012), 0.085, 0.045, 0);
   } else {
     // 中央をすこし分けて左右へ流す前髪（Codex は右へ多め、Gemini はふんわり長め）

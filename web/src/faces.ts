@@ -35,6 +35,10 @@ export interface FaceOpts {
   eyeW?: number;
   tilt?: number;
   blush?: number;
+  /** 主人公と同じやわらかい眉を使う（brow の色で描く） */
+  soft?: boolean;
+  /** 両目の中心の間隔の上書き（主人公は 288） */
+  gap?: number;
 }
 
 const INK = "#4a2f3d";
@@ -73,11 +77,11 @@ function currentBrow(): boolean {
 }
 
 /** やさしい眉：ゆるい弧で、内側は少し太く、先は細く消える。 */
-function softBrow(g: CanvasRenderingContext2D, x0: number, y0: number, len: number, thick: number, side: -1 | 1, tilt: number): void {
+function softBrow(g: CanvasRenderingContext2D, x0: number, y0: number, len: number, thick: number, side: -1 | 1, tilt: number, color = "#6a4030"): void {
   g.save();
   g.translate(x0, y0);
   g.rotate(side * tilt);
-  g.fillStyle = "#6a4030";
+  g.fillStyle = color;
   const N = 20;
   const top: [number, number][] = [];
   const bot: [number, number][] = [];
@@ -253,6 +257,7 @@ export function paintFace(closed: boolean, style: FaceStyle = "a", opts?: FaceOp
     if (opts.low) sp.eye.low = opts.low;
     if (opts.pupil) sp.eye.pupil = opts.pupil;
     if (opts.slit) sp.eye.slit = true;
+    if (opts.gap) sp.gap = opts.gap;
   }
   const ey = sp.ey;
   // ほほの赤み
@@ -268,7 +273,12 @@ export function paintFace(closed: boolean, style: FaceStyle = "a", opts?: FaceOp
     g.fill();
   }
   // 眉（やわらかく細い）。主人公は濃い茶のやさしい眉（?brow=0 で消せる）
-  if (style === "s" && !opts?.brow) {
+  if (opts?.soft) {
+    for (const sx of [-1, 1] as const) {
+      const bx = cx + sx * sp.gap;
+      softBrow(g, bx + sx * 6, ey - sp.eye.h - 52, sp.eye.w * 1.4, 21, sx, 0.08, opts.brow);
+    }
+  } else if (style === "s" && !opts?.brow) {
     if (currentBrow()) {
       for (const sx of [-1, 1] as const) {
         const bx = cx + sx * sp.gap;
