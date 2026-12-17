@@ -1155,11 +1155,20 @@ function buildPlayer(): Character {
   root.add(head);
   const R = 0.3;
   const E: Ell = { r: R, sx: 1.04, sy: 0.95, sz: 0.98 };
+  const FLAT = 0.3;
+  const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const chin = (v: THREE.Vector3): THREE.Vector3 => {
     const k = Math.min(1, Math.max(0, -v.y / (R * 0.95)));
-    const f = (1 - 0.1 * Math.pow(k, 2.1)) * (1 + 0.065 * Math.sin(Math.PI * k));
+    // あごを丸く：下ほど細くする量を減らし、下半分のふくらみを下寄りに足して U 字に近い弧にする
+    // （ふくらみの項は k=0 の目の高さで傾きを持たない形にする：折れ目が顔パッチとずれて上まぶたに線が出た）
+    const f = (1 - 0.04 * Math.pow(k, 2.6)) * (1 + 0.09 * Math.sin(Math.PI * Math.pow(k, 1.4)));
+    const s = v.y / R;
+    // 横顔を平らに：目の高さ（赤道）がいちばん前へ出るので、前面の上下を少し前へ出して縦の輪郭をならす
+    const fl = v.z > 0 ? 1 + FLAT * s * s * (1 - smooth(0.55, 0.85, Math.abs(s))) * (s > 0 ? 0.5 : 1) * Math.min(1, v.z / (R * 0.5)) : 1;
     v.x *= f;
-    v.z *= f;
+    v.z *= f * fl;
+    // 下端を少し平らに（点にならないように）
+    if (k > 0.75) v.y *= 1 - 0.1 * Math.pow((k - 0.75) / 0.25, 2);
     return v;
   };
   const hP: PFn = (lon, lat, k = 1) => chin(ellP(E, lon, lat, k));
@@ -1184,6 +1193,13 @@ function buildPlayer(): Character {
   const facePatch = new THREE.Mesh(patchGeo, faceMat);
   facePatch.receiveShadow = true;
   head.add(facePatch);
+  // 鼻筋：横顔で小さくとがって見える程度の、肌色のちいさなふくらみ（正面ではほとんど見えない）
+  // 顔になじませる：リムライトを切り、肌よりほんの少し暗い色にして、白い粒に見えないようにする
+  const noseMat = toon({ color: "#f8e4d8", rim: null });
+  const nose = new THREE.Mesh(sphere(0.016, 0.6, 0.7, 1.35, 14), noseMat);
+  nose.position.copy(hP(0, -0.39, 1.0)).add(new THREE.Vector3(0, 0, -0.008));
+  nose.rotation.x = 0.35;
+  head.add(nose);
   for (const sx of [-1, 1]) {
     const ear = toonMesh(sphere(0.045, 0.6, 1, 0.9, 16), skin);
     ear.position.set(sx * R * 1.02, -0.02, 0);
