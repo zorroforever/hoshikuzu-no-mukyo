@@ -1092,7 +1092,7 @@ const CHIBI = {
   bs: 0.6, // からだの縮み（y）
   bx: 0.74, // からだの横・奥ゆき（y より太く）
   headS: 0.86, // 頭の大きさ（旧 HEAD_S = 0.5）
-  headY: 0.98, // 頭の中心の高さ（あごと襟の間に短い首がのぞくよう、0.88 から上げた）
+  headY: 0.965, // 頭の中心の高さ（あごと襟の間に短い首がのぞくよう、0.88 から上げ、案1 の太さに合わせて 0.98 から少し戻した）
   limb: 1.32, // うで・あしの太さ
   rootS: 1.25, // 全体（ゲーム内の背丈をそろえる）
 };
@@ -1132,13 +1132,26 @@ function jaggedCapEdge(geo: THREE.SphereGeometry, len: number, seed: number): TH
   return geo;
 }
 
+/** 首の太さの案。開発用に URL の `?neck=0|1|2` で切り替える（0 = 細い旧案、1 = やや太い（既定）、2 = しっかり太い）。 */
+function currentNeck(): 0 | 1 | 2 {
+  let k: string | null = null;
+  try {
+    k = new URLSearchParams(globalThis.location?.search ?? "").get("neck");
+  } catch {
+    k = null;
+  }
+  return k === "0" ? 0 : k === "2" ? 2 : 1;
+}
 
-/** ちびキャラの首：細く短い筒。顔の肌になじむようリムライトを切り、上（あごの下）ほど少し暗くして、あごの影にする。 */
+/** ちびキャラの首：短い筒。下（肩側）をやや広げて肩へつなぐ。リムライトを切り、上（あごの下）ほど暗くして、あごの影にする。 */
 function makeNeck(line: string): THREE.Mesh {
-  const geo = new THREE.CylinderGeometry(0.044, 0.05, 0.15, 20, 4);
+  const v = currentNeck();
+  const rTop = v === 0 ? 0.044 : v === 1 ? 0.06 : 0.075;
+  const rBot = v === 0 ? 0.05 : rTop * 1.22;
+  const geo = new THREE.CylinderGeometry(rTop, rBot, 0.15, 24, 4);
   const pos = geo.attributes.position as THREE.BufferAttribute;
-  const top = new THREE.Color("#d9aa98");
-  const mid = new THREE.Color("#f8e4d8");
+  const top = new THREE.Color("#d2a290");
+  const mid = new THREE.Color("#f0d5c5");
   const cols: number[] = [];
   for (let i = 0; i < pos.count; i++) {
     const t = Math.min(1, Math.max(0, (pos.getY(i) + 0.075) / 0.15)); // 0 = 下、1 = 上
