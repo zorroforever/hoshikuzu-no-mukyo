@@ -1132,6 +1132,17 @@ function jaggedCapEdge(geo: THREE.SphereGeometry, len: number, seed: number): TH
   return geo;
 }
 
+/** ローファーのヒールの案。開発用に URL の `?heel=0|1|2` で切り替える（0 = 旧案、1 = 低め、2 = やや高め（既定））。 */
+function currentHeel(): 0 | 1 | 2 {
+  let k: string | null = null;
+  try {
+    k = new URLSearchParams(globalThis.location?.search ?? "").get("heel");
+  } catch {
+    k = null;
+  }
+  return k === "0" ? 0 : k === "1" ? 1 : 2;
+}
+
 /** 首の太さの案。開発用に URL の `?neck=0|1|2` で切り替える（0 = 細い旧案、1 = やや太い（既定）、2 = しっかり太い）。 */
 function currentNeck(): 0 | 1 | 2 {
   let k: string | null = null;
@@ -1514,45 +1525,71 @@ function buildPlayer(): Character {
 
   // ---------------------------------------------------------------- 脚と白いローファー
   const legs: THREE.Group[] = [];
-  // ごく淡いアイボリーの革と淡いグレーの底：真っ白だと白いワンピースに溶けるので、影で輪郭を出す
-  const shoeMat = toon({ color: "#fbf7ee", rim: "#ffffff", rimStrength: 0.3, emissive: "#55514a", side: THREE.DoubleSide });
-  const saddleMat = toon({ color: "#efe6d2", rim: "#ffffff", rimStrength: 0.25, emissive: "#3c382f" });
+  const heelV = currentHeel();
+  // heel=0 は旧案（7afcf39）の色。1/2 は黄みを抜いた白（暖色光でも黄ばまない）
+  const shoeMat = heelV === 0
+    ? toon({ color: "#fbf7ee", rim: "#ffffff", rimStrength: 0.3, emissive: "#55514a", side: THREE.DoubleSide })
+    : toon({ color: "#ffffff", rim: "#ffffff", rimStrength: 0.3, emissive: "#4e5058", side: THREE.DoubleSide });
+  const saddleMat = heelV === 0
+    ? toon({ color: "#efe6d2", rim: "#ffffff", rimStrength: 0.25, emissive: "#3c382f" })
+    : toon({ color: "#f1f0ee", rim: "#ffffff", rimStrength: 0.25, emissive: "#3a3b40" });
   const soleMat = toon({ color: "#d6d3de", rim: null, emissive: "#1e1d24" });
+  // ヒールは底より少し濃い灰色にして、白い革との境をはっきりさせる
+  const heelMat = toon({ color: "#9b97a6", rim: null, emissive: "#17161c" });
   const sockMat = toon({ color: "#ffffff", rim: null, emissive: "#4a4848" });
   const shineMat = new THREE.MeshBasicMaterial({ color: "#ffffff" });
+  // ヒールの高さ（かかとが上がる量）。つま先の底は地面に接し、かかとの底も同じ高さの地面に接する
+  const heelH = heelV === 1 ? 0.016 : heelV === 2 ? 0.028 : 0;
+  const groundY = -0.521;
   for (const sx of [-1, 1]) {
     const leg = new THREE.Group();
     leg.position.set(sx * 0.062, 0.52, 0);
     const lg = toonMesh(lathe(smoothProfile([[0, -0.465], [0.028, -0.46], [0.031, -0.41], [0.038, -0.33], [0.04, -0.25], [0.037, -0.17], [0.047, -0.07], [0.05, -0.01], [0, 0.0]], 14), 20), skin, 0.005, LINE);
     leg.add(lg);
-    // 白いローファー：革の甲、足首をつつむ履き口、サドル（甲の帯）と小さなひし形、厚めの底と低い四角いかかと
+    // 白いローファー：革の甲、足首をつつむ履き口、サドル（甲の帯）と小さなひし形、底、ブロックヒール
     const sock = toonMesh(new THREE.CylinderGeometry(0.031, 0.033, 0.034, 18), sockMat, 0.002, LINE);
     sock.position.set(0, -0.447, 0);
     leg.add(sock);
+    // 靴本体は母指球あたりを軸に、かかとだけ持ち上げる
+    const foot = new THREE.Group();
+    foot.position.set(0, groundY + 0.0035 + 0.0, 0.05);
+    foot.rotation.x = heelH / 0.085;
+    const fy = (y: number) => y - (groundY + 0.0035);
     const upper = toonMesh(sphere(0.04, 1.0, 0.62, 1.95, 20), shoeMat, 0.004, LINE);
-    upper.position.set(0, -0.487, 0.028);
-    leg.add(upper);
+    upper.position.set(0, fy(-0.487), 0.028 - 0.05);
+    foot.add(upper);
     const collar = toonMesh(new THREE.CylinderGeometry(0.037, 0.041, 0.03, 18, 1, true), shoeMat, 0.003, LINE);
-    collar.position.set(0, -0.469, -0.001);
-    leg.add(collar);
+    collar.position.set(0, fy(-0.469), -0.001 - 0.05);
+    foot.add(collar);
     const sole = toonMesh(sphere(0.042, 1, 0.2, 2.0, 18), soleMat, 0.004, LINE);
-    sole.position.set(0, -0.509, 0.028);
-    leg.add(sole);
-    const heel = toonMesh(new THREE.BoxGeometry(0.066, 0.022, 0.044), soleMat, 0.003, LINE);
-    heel.position.set(0, -0.51, -0.02);
-    leg.add(heel);
+    sole.position.set(0, fy(-0.509), 0.028 - 0.05);
+    foot.add(sole);
     const saddle = toonMesh(new THREE.TorusGeometry(0.035, 0.0095, 6, 16, Math.PI).rotateY(Math.PI / 2), saddleMat, 0.002, LINE);
     saddle.scale.set(1, 0.7, 1);
-    saddle.position.set(0, -0.494, 0.046);
-    leg.add(saddle);
+    saddle.position.set(0, fy(-0.494), 0.046 - 0.05);
+    foot.add(saddle);
     const gem = toonMesh(new THREE.OctahedronGeometry(0.012, 0), saddleMat, 0.002, LINE);
     gem.scale.set(1, 1.2, 0.5);
-    gem.position.set(0, -0.458, 0.05);
-    leg.add(gem);
+    gem.position.set(0, fy(-0.458), 0.05 - 0.05);
+    foot.add(gem);
     const shine = new THREE.Mesh(sphere(0.005, 1.3, 0.6, 1.0, 8), shineMat);
-    shine.position.set(0, -0.469, 0.092);
+    shine.position.set(0, fy(-0.469), 0.092 - 0.05);
     shine.rotation.x = -0.5;
-    leg.add(shine);
+    foot.add(shine);
+    if (heelV === 0) {
+      // 旧案：薄い箱のかかと
+      const heel = toonMesh(new THREE.BoxGeometry(0.066, 0.022, 0.044), soleMat, 0.003, LINE);
+      heel.position.set(0, fy(-0.51), -0.02 - 0.05);
+      foot.add(heel);
+    }
+    leg.add(foot);
+    if (heelV !== 0) {
+      // ブロックヒール：靴のかかとの真下（後端より内側）。地面から底までの太い四角い箱
+      const hh = heelH + 0.012;
+      const heel = toonMesh(new THREE.BoxGeometry(0.058, hh, 0.034), heelMat, 0.003, LINE);
+      heel.position.set(0, groundY + hh / 2, -0.022);
+      leg.add(heel);
+    }
     leg.scale.set(CHIBI.limb, 1, CHIBI.limb);
     body.add(leg);
     legs.push(leg);
